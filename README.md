@@ -2,7 +2,9 @@
 
 Lernapp zum Projekt Schülerzeitung: Die SuS arbeiten an einem **virtuellen PC** (Desktop, Startmenü, Taskleiste, Fenster) mit **Datei-Explorer** und **Word**. Jede Sitzung hat ein Thema, einen Ordner und einen Artikel. Dazu kommen Windows-Aufgaben am eigenen, wachsenden Bestand.
 
-Diese Version enthält **Sitzung 1 „Eine Meldung aus meiner Stadt“** und **Sitzung 2 „Top 5: Musik, die mich begleitet“**.
+Diese Version enthält **Sitzung 1 „Eine Meldung aus meiner Stadt“**, **Sitzung 2 „Top 5: Musik, die mich begleitet“** und **Sitzung 3 „Mein Traumberuf“**. Über das Menü **📚 Module** oben in jeder Sitzung (und auf der Auswertung) wechseln die SuS jederzeit zwischen den Sitzungen oder zur Übersicht; der Stand bleibt erhalten.
+
+**Sitzung 3** (14 Aufgaben + Bonus): Ein neuer Auftrag im Posteingang; die SuS legen *Traumberuf › Recherche* an, finden die Datei *Berufe_ABC.docx* mit der **Suche im Datei-Explorer** (sie liegt tief in *Dokumente*), **kopieren** sie (das Original bleibt) und legen am Ende eine **Sicherungskopie** in *Redaktion › Archiv* ab. Das Porträt hat drei Abschnitte mit Zwischenüberschriften (**fett und unterstrichen**), eine **Aufzählung mit Aufzählungszeichen** (mind. 4 Punkte) und mindestens 30 Zeilen.
 
 **Sitzung 2** (16 Aufgaben + Bonus): Im neuen Ordner *Redaktion › Posteingang* liegt ein Auftrag der Chefredaktion. Die SuS legen *Top 5 Musik* mit dem Unterordner *Recherche* an, verschieben, benennen um und löschen Dateien. Der Artikel enthält eine Einleitung, eine **nummerierte Liste** (Titel kursiv, Interpret fett), fünf Begründungsabsätze und mindestens 30 Zeilen. Neu in Word: Nummerierung und Aufzählungszeichen (Menüband, Strg+Umschalt+L, AutoFormat „1.“ + Leertaste). Die Hilfen sind knapper als in Sitzung 1 (z. B. „mit der Tastenkombination speichern“ ohne Strg+S zu nennen). Sie hat 16 Aufgaben in 3 Teilen und eine Bonusaufgabe und dauert ca. 80–90 Minuten. Der Artikel muss mindestens 30 Zeilen lang sein. Die Sitzungen 2–9 sind im Redaktionsplan sichtbar und werden nach demselben Muster ergänzt (Datei `sitzungen.js`).
 
@@ -38,7 +40,7 @@ Die Note setzt sich zusammen aus **70 % Aufgaben** und **30 % Arbeitsweise**, di
 
 Die Arbeitsweise (0–100 Punkte) besteht aus vier Teilen, jeweils mit konkretem Feedback:
 - Markieren (40 %): Doppelklick, Dreifachklick, Tastatur statt einzelne Wörter mit der Maus ziehen
-- Tastenkombinationen (30 %): Befehle per Tastenkombination statt über das Menüband
+- Kopieren, Einfügen, Rückgängig (30 %): mit Strg+C/V/X/Z/Y statt mit der Maus (Menüband oder Rechtsklick). Formatieren (fett, Größe, Ausrichtung, Listen …) darf auch über das Menüband geschehen und wird nicht bewertet.
 - Speichern (15 %): Strg+S statt Menü
 - Nachmachen (15 %): jedes Nachmachen kostet 25 Punkte
 

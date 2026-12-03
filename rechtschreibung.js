@@ -172,8 +172,12 @@ KL.pruefung = (() => {
         if (ende === caretOff) continue; // Wort wird gerade getippt
         if (!richtig(wort)) out.push({ typ: "rs", wort, start: m.index, ende, block, ab, meldung: "Rechtschreibung" });
       }
+      const istListe = block.tagName === "LI";
+      const anfang = /^[\s„"»(]*/.exec(ab.text)[0].length;
       grammatik(ab.text).forEach((g) => {
         if (g.end === caretOff && g.regel === "ende") return;
+        // Listenpunkte dürfen klein beginnen und ohne Satzzeichen enden
+        if (istListe && ((g.regel === "gross" && g.start === anfang) || g.regel === "ende")) return;
         out.push({ typ: "gr", wort: ab.text.slice(g.start, g.end), start: g.start, ende: g.end, block, ab, meldung: g.meldung, vorschlaege: g.vorschlaege, regel: g.regel, kontext: ab.text.slice(Math.max(0, g.start - 12), g.start) });
       });
     });

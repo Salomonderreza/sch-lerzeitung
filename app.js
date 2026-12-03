@@ -55,6 +55,33 @@
   }
   function wechsel(fn) { if (ansicht && ansicht.destroy) ansicht.destroy(); ansicht = null; fn(); }
 
+  // ---------- Modul-Menü (in jeder Sitzung und Auswertung) ----------
+  function navHTML() {
+    return `<div class="sz-nav"><button type="button" class="kl-btn sz-zw-btn" data-nav aria-haspopup="true">📚 Module ▾</button><div class="sz-nav-menu" hidden></div></div>`;
+  }
+  function navBinden(aktuell, vorWechsel) {
+    const btn = app.querySelector("[data-nav]"), menu = app.querySelector(".sz-nav-menu");
+    if (!btn) return;
+    const sz = P.daten.sitzungen;
+    menu.innerHTML = `<button type="button" class="sz-nav-item" data-ziel="uebersicht">🏠 Übersicht (Redaktionsplan)</button><div class="sz-nav-sep"></div>`
+      + KL.THEMEN.map(([nr, thema]) => {
+        const def = KL.SITZUNGEN.find((x) => x.nr === nr), R = sz[nr];
+        const st = !def ? "folgt" : R && R.beendet ? "✔" : R ? "begonnen" : "";
+        return `<button type="button" class="sz-nav-item${nr === aktuell ? " akt" : ""}" data-ziel="${nr}" ${def && nr !== aktuell ? "" : "disabled"}><span class="sz-nav-nr">${nr}</span>${esc(thema)}<small>${st}</small></button>`;
+      }).join("");
+    const zu = () => { menu.hidden = true; document.removeEventListener("mousedown", aussen, true); };
+    const aussen = (e) => { if (!e.target.closest(".sz-nav")) zu(); };
+    btn.onclick = () => { menu.hidden = !menu.hidden; if (!menu.hidden) document.addEventListener("mousedown", aussen, true); };
+    menu.onclick = async (e) => {
+      const b = e.target.closest("[data-ziel]");
+      if (!b || b.disabled) return;
+      zu();
+      if (vorWechsel && !(await vorWechsel())) return;
+      const z = b.dataset.ziel;
+      wechsel(() => (z === "uebersicht" ? uebersicht() : sitzung(+z)));
+    };
+  }
+
   // =====================================================================
   // Anmeldung
   // =====================================================================
@@ -170,7 +197,7 @@
             }).join("")}
             <div class="sz-karte aus final"><span class="sz-nr">10</span><b>Die Zeitung geht online</b><small>am echten PC · Prüfungsleistung</small><em>PDF24 und Veröffentlichung</em></div>
           </div>
-          <p class="kl-small">In dieser Beispielversion ist Sitzung 1 freigeschaltet.</p>
+          <p class="kl-small">Freigeschaltet: Sitzung ${KL.SITZUNGEN.map((x) => x.nr).join(", ")}. Du kannst jederzeit zwischen den Sitzungen wechseln – dein Stand bleibt erhalten.</p>
         </main>
       </div>`;
     app.querySelector("[data-ab]").onclick = () => { sichern(); anmeldung(); };
@@ -226,6 +253,7 @@
           <span class="kl-head-title">📰 Sitzung ${nr}</span>
           <span class="kl-head-who">${esc(def.thema)} · ${esc(P.name)}</span>
           <span class="kl-timer sz-zeit">0 min</span>
+          ${navHTML()}
           <button type="button" class="kl-btn sz-zw-btn" data-zwischen title="Stand als PDF sichern, ohne die Sitzung zu beenden">💾 Zwischenstand</button>
           <button type="button" class="kl-btn primary" data-ende>Sitzung beenden ▸</button>
         </header>
@@ -359,6 +387,10 @@
     window.addEventListener("beforeunload", onUnload);
 
     // ----- Zwischenstand: PDF mit dem aktuellen Stand, Sitzung läuft weiter -----
+    navBinden(nr, async () => {
+      if (pcApi.ungespeichert()) return frage(`<p><b>In Word gibt es noch ungespeicherte Änderungen.</b></p><p>Ungespeicherte Texte gehen beim Wechseln verloren. Speichere vorher mit <b>Strg+S</b>.</p>`, "Trotzdem wechseln", "Zurück");
+      return true;
+    });
     app.querySelector("[data-zwischen]").onclick = async () => {
       if (pcApi.ungespeichert()) {
         const ok = await frage(`<p><b>In Word gibt es noch ungespeicherte Änderungen.</b></p><p>Der Zwischenstand enthält nur gespeicherte Dateien. Speichere vorher mit <b>Strg+S</b>.</p>`, "Trotzdem sichern", "Zurück");
@@ -429,12 +461,13 @@
     const R = P.daten.sitzungen[nr];
     KL.pruefung.setze(P.daten);
     const erg = KL.auswertungHTML(def, R, P.daten.fs);
+    setTimeout(() => navBinden(nr, null), 0);
     const nr2 = String(nr).padStart(2, "0");
     const dateiname = `Sitzungsbericht_${nr2}_${P.name.replace(/[^\wäöüÄÖÜß-]+/g, "_")}.pdf`;
     const betreff = `Schülerzeitung – Sitzung ${nr} – ${P.name}`;
     app.innerHTML = `
       <div class="kl-shell">
-        <header class="kl-head"><span class="kl-head-title">📰 Sitzung ${nr} · Auswertung</span><span class="kl-head-who">${esc(P.name)} · ${esc(P.klasse)}</span></header>
+        <header class="kl-head"><span class="kl-head-title">📰 Sitzung ${nr} · Auswertung</span><span class="kl-head-who">${esc(P.name)} · ${esc(P.klasse)}</span>${navHTML()}</header>
         <main class="kl-main">
           <div class="kl-task-kicker">${esc(def.thema)}</div><h2>So lief deine Sitzung</h2>
           ${erg.html}

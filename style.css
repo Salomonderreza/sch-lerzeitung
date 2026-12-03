@@ -708,3 +708,14 @@ a.kl-btn { text-decoration: none; display: inline-flex; align-items: center; }
 .pc-icon-input { display: block; width: 100%; box-sizing: border-box; font: inherit; font-size: 11.5px; text-align: center; resize: none; border: 1px solid #0a64c8; border-radius: 2px; padding: 1px 2px; color: #111; background: #fff; text-shadow: none; outline: none; }
 .wr-ctx-kurz { float: right; color: #8a8f96; font-size: 0.85em; margin-left: 18px; }
 .wr-ctx button:disabled { color: #aaa; cursor: default; }
+/* Modul-Menü */
+.sz-nav { position: relative; }
+.kl-head .sz-nav .sz-zw-btn { margin-right: 0; }
+.sz-nav-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 200000; min-width: 330px; background: #fff; color: #1b1b1b; border-radius: 8px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); padding: 6px; }
+.sz-nav-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: 0; background: none; text-align: left; font: inherit; font-size: 14px; color: inherit; border-radius: 6px; cursor: pointer; }
+.sz-nav-item:hover:not(:disabled) { background: #e8f1f2; }
+.sz-nav-item:disabled { color: #9aa1a8; cursor: default; }
+.sz-nav-item.akt { background: #e8f1f2; color: var(--accent); font-weight: 600; }
+.sz-nav-item small { margin-left: auto; color: #6b737b; font-size: 12px; }
+.sz-nav-nr { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #e3e8ec; font-size: 12px; font-weight: 700; flex: none; }
+.sz-nav-sep { height: 1px; background: #e3e8ec; margin: 4px 0; }

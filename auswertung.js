@@ -12,7 +12,11 @@ window.KL = window.KL || {};
   // ---------- Arbeitsweise bewerten (0–100 Punkte) mit Feedback ----------
   // Bewertet wird nur, was eindeutig umständlich ist. Ein Teil ohne Daten
   // (z. B. nie etwas markiert) zählt nicht mit; die Gewichte werden verteilt.
-  const KURZ = { fett: "Strg+Umschalt+F", kursiv: "Strg+Umschalt+K", unterstrichen: "Strg+U", groesser: "Strg+Umschalt+>", kleiner: "Strg+<", kopieren: "Strg+C", einfuegen: "Strg+V", ausschneiden: "Strg+X", undo: "Strg+Z", redo: "Strg+Y", links: "Strg+L", zentriert: "Strg+E", rechts: "Strg+R", rsgr: "F7", aufzaehlung: "Strg+Umschalt+L", "ktx-kopieren": "Strg+C", "ktx-einfuegen": "Strg+V", "ktx-ausschneiden": "Strg+X" };
+  // Bewertet werden nur Kopieren/Ausschneiden/Einfügen und Rückgängig/Wiederholen.
+  // Formatieren (fett, Größe, Ausrichtung, Listen …) darf auch über das
+  // Menüband geschehen – das gehört nicht zum Erwartungshorizont.
+  const KURZ = { kopieren: "Strg+C", einfuegen: "Strg+V", ausschneiden: "Strg+X", undo: "Strg+Z", redo: "Strg+Y", "ktx-kopieren": "Strg+C", "ktx-einfuegen": "Strg+V", "ktx-ausschneiden": "Strg+X" };
+  const KURZ_TASTEN = new Set(["Strg+C", "Strg+V", "Strg+X", "Strg+Z", "Strg+Y"]);
   KL.arbeitsweise = function (aw) {
     const mk = aw.markiert || {};
     const teile = [];
@@ -26,14 +30,14 @@ window.KL = window.KL || {};
           : `Sehr gut: Du hast effektiv markiert (Doppelklick ${mk.doppelklick || 0}×, Dreifachklick ${mk.dreifach || 0}×, Tastatur ${mk.tastatur || 0}×).` });
     }
     // 2. Tastenkombinationen statt Menüband
-    const tastenSumme = Object.entries(aw.tasten || {}).filter(([k]) => k !== "Strg+S" && k !== "F12").reduce((x, [, v]) => x + v, 0);
+    const tastenSumme = Object.entries(aw.tasten || {}).filter(([k]) => KURZ_TASTEN.has(k)).reduce((x, [, v]) => x + v, 0);
     const bandKurz = Object.entries(aw.band || {}).filter(([k]) => KURZ[k]);
     const bandSumme = bandKurz.reduce((x, [, v]) => x + v, 0);
     if (tastenSumme + bandSumme) {
       const p = Math.round((tastenSumme / (tastenSumme + bandSumme)) * 100);
       const tipps = bandKurz.sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => `${BAND[k] || k} ${v}× mit der Maus – schneller mit ${KURZ[k]}`);
-      teile.push({ name: "Tastenkombinationen", gewicht: 30, punkte: p, gut: bandSumme === 0,
-        text: bandSumme ? `${tipps.join(" · ")}.` : `Sehr gut: ${tastenSumme} Befehle mit Tastenkombinationen, keiner mit der Maus über ein Menü.` });
+      teile.push({ name: "Kopieren, Einfügen, Rückgängig", gewicht: 30, punkte: p, gut: bandSumme === 0,
+        text: bandSumme ? `${tipps.join(" · ")}.` : `Sehr gut: ${tastenSumme}× mit Tastenkombinationen kopiert, eingefügt oder rückgängig gemacht.` });
     }
     // 3. Speichern
     const sS = aw.strgS || 0, sM = aw.speichernMaus || 0;

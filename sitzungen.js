@@ -66,7 +66,7 @@ window.KL = window.KL || {};
   // ---------- Textanalyse eines Word-Dokuments (HTML) ----------
   const FONT_SIZE = { 1: 8, 2: 10, 3: 12, 4: 14, 5: 18, 6: 24, 7: 36 };
   function stil(textNode, block) {
-    let fett = null, pt = null, kursiv = null;
+    let fett = null, pt = null, kursiv = null, unter = null;
     for (let el = textNode.parentElement; el && el !== block.parentElement; el = el.parentElement) {
       const tag = el.tagName;
       if (fett === null) {
@@ -79,6 +79,11 @@ window.KL = window.KL || {};
         if (s) kursiv = s === "italic";
         else if (tag === "I" || tag === "EM") kursiv = true;
       }
+      if (unter === null) {
+        const d = el.style && (el.style.textDecorationLine || el.style.textDecoration);
+        if (d && /underline/.test(d)) unter = true;
+        else if (tag === "U") unter = true;
+      }
       if (pt === null) {
         const fs = el.style && el.style.fontSize;
         if (fs) {
@@ -88,7 +93,7 @@ window.KL = window.KL || {};
       }
       if (el === block) break;
     }
-    return { fett: !!fett, kursiv: !!kursiv, pt: pt || 11 };
+    return { fett: !!fett, kursiv: !!kursiv, unter: !!unter, pt: pt || 11 };
   }
   function bloecke(box) {
     const out = [];
@@ -166,6 +171,7 @@ window.KL = window.KL || {};
       fettTeil: st.some((x) => x.fett),
       kursivTeil: st.some((x) => x.kursiv),
       fett: st.length > 0 && st.every((x) => x.fett),
+      unterstrichen: st.length > 0 && st.every((x) => x.unter),
       pt: st.length ? Math.min(...st.map((x) => x.pt)) : 11,
       ausrichtung: ausrichtungVon(b),
       woerter: text.split(/\s+/).filter((x) => /[\p{L}\d]/u.test(x)).length,
@@ -303,7 +309,7 @@ window.KL = window.KL || {};
   const S1 = {
     kopf: (a) => !!a.ueberschrift && a.ueberschrift.fett && a.ueberschrift.pt >= 16 && a.ueberschrift.ausrichtung === "center",
     zwischen: (a) => a.meldungen.length >= 3 && a.meldungen.every((m) => m.kopf.pt >= 12),
-    saetze: (a) => a.meldungen.filter((m) => m.saetze >= 4).length >= 3,
+    meldungenMitText: (a) => a.meldungen.filter((m) => m.saetze >= 1).length >= 3,
     laenge: (a) => a.zeilen >= MIN_ZEILEN1,
   };
   // Erklärt, welche kurzen Zeilen wie Zwischenüberschriften aussehen, aber
@@ -354,8 +360,8 @@ window.KL = window.KL || {};
     listenpunkte: (a) => a.bloecke.filter((b) => b.liste === "ol"),
     liste: (a) => S2.listenpunkte(a).length >= 5,
     listeFormat: (a) => S2.listenpunkte(a).filter((b) => b.kursivTeil && b.fettTeil).length >= 5,
-    einleitung: (a) => { const i = a.bloecke.findIndex((b) => b.liste); return i > 1 && a.bloecke.slice(1, i).some((b) => b.saetze >= 3); },
-    absaetze: (a) => { const i = a.bloecke.map((b) => !!b.liste).lastIndexOf(true); return i >= 0 && a.bloecke.slice(i + 1).filter((b) => !b.liste && b.saetze >= 3).length >= 5; },
+    einleitung: (a) => { const i = a.bloecke.findIndex((b) => b.liste); return i > 1 && a.bloecke.slice(1, i).some((b) => b.saetze >= 1 && b.woerter >= 8); },
+    absaetze: (a) => { const i = a.bloecke.map((b) => !!b.liste).lastIndexOf(true); return i >= 0 && a.bloecke.slice(i + 1).filter((b) => !b.liste && b.saetze >= 1 && b.woerter >= 8).length >= 5; },
     laenge: (a) => a.zeilen >= MIN_ZEILEN2,
   };
   function listenDiagnose(a) {
@@ -367,13 +373,39 @@ window.KL = window.KL || {};
     return `Erkannt: ${lp.length} Listenpunkte${ohne.length ? `. Noch ohne kursiven Titel und fetten Interpreten: ${ohne.slice(0, 3).map((b) => `„${b.text.slice(0, 30)}“`).join(" · ")}` : ""}.`;
   }
 
+  // ---------- Sitzung 3: Mein Traumberuf ----------
+  const ZIEL3 = `${BASIS}/Traumberuf/Traumberuf.docx`;
+  const RECHERCHE3 = `${BASIS}/Traumberuf/Recherche`;
+  const ARCHIV = `${BASIS}/Redaktion/Archiv`;
+  const MIN_ZEILEN3 = 30;
+  const BERUFE_MARKE = "Berufe von A bis Z";
+  const VERSTECK3 = "Dokumente/Schule/Berufsorientierung/Berufsmesse 2026";
+  const BERUFE_HTML = `<p><b><span style="font-size: 14pt;">${BERUFE_MARKE}</span></b></p><p>Material von der Berufsmesse: Altenpfleger/in, Bäcker/in, Elektroniker/in, Erzieher/in, Fachinformatiker/in, Friseur/in, Kfz-Mechatroniker/in, Kaufmann/Kauffrau im Einzelhandel, Medizinische/r Fachangestellte/r, Polizist/in, Tischler/in, Zahnmedizinische/r Fachangestellte/r.</p><p>Zu jedem Beruf: Was macht man? Wie lange dauert die Ausbildung? Welche Schule braucht man?</p>`;
+  const AUFTRAG3 = `<p><b><span style="font-size: 14pt;">Auftrag für die dritte Ausgabe</span></b></p><p>Liebe Redaktion,</p><p>diesmal stellt ihr euren <b>Traumberuf</b> vor – als Porträt mit Zwischenüberschriften und einer Aufzählung, was man für den Beruf können sollte. Legt dafür den Ordner <b>Traumberuf</b> mit einem Unterordner <b>Recherche</b> an.</p><p>Auf dem Computer liegt irgendwo im Ordner <b>Dokumente</b> die Datei <b>Berufe_ABC.docx</b> von der Berufsmesse. Sucht sie und legt eine <b>Kopie</b> in euren Recherche-Ordner – das Original muss bleiben, wo es ist.</p><p>Wenn euer Porträt fertig ist, legt eine Sicherungskopie im Ordner <b>Redaktion › Archiv</b> ab.</p><p>Viele Grüße<br>eure Chefredaktion</p>`;
+  const S3 = {
+    kopf: (a) => !!a.ueberschrift && a.ueberschrift.fett && a.ueberschrift.pt >= 16 && a.ueberschrift.ausrichtung === "center",
+    istKopfZeile: (b) => !b.liste && b.woerter >= 1 && b.woerter <= 12 && b.saetze <= 1 && !/[.!?:,;]$/.test(b.text),
+    abschnitte: (a) => a.bloecke.slice(1).filter((b) => S3.istKopfZeile(b) && b.fett && b.unterstrichen).length >= 3,
+    aufzaehlung: (a) => a.bloecke.filter((b) => b.liste === "ul").length >= 4,
+    laenge: (a) => a.zeilen >= MIN_ZEILEN3,
+  };
+  function abschnittDiagnose(a) {
+    if (!a) return null;
+    const kz = a.bloecke.slice(1).filter(S3.istKopfZeile);
+    const gut = kz.filter((b) => b.fett && b.unterstrichen).length;
+    const probleme = kz.filter((b) => !(b.fett && b.unterstrichen)).map((b) => `„${b.text.slice(0, 40)}“ (${[!b.fett && "nicht fett", !b.unterstrichen && "nicht unterstrichen"].filter(Boolean).join(", ")})`);
+    if (gut >= 3) return null;
+    return `Erkannt: ${gut} von 3 Zwischenüberschriften.${probleme.length ? ` Noch nicht fertig formatiert: ${probleme.slice(0, 4).join(" · ")}.` : ""}`;
+  }
+  const berufeDateien = (fsState) => mitInhalt(fsState, BERUFE_MARKE);
+
   const leserbriefeGelesen = (P) => [...P.ev].filter((e) => e.startsWith(`word:geoeffnet:${BASIS}/Redaktion/Leserbriefe/`)).length;
 
   KL.SITZUNGEN = [
     {
       nr: 1, thema: THEMEN[0][1], textsorte: "Kurzmeldungen", ordner: "Meine Stadt", datei: "Meldung_Stadt.docx", minuten: 90,
       laenge: { ziel: ZIEL1, zeilen: MIN_ZEILEN1 },
-      einleitung: "Willkommen in der Redaktion! Für die erste Ausgabe schreibst du drei Meldungen aus deiner Stadt: Was ist neu, was ist los, was ist kurios? Jede Meldung beantwortet die W-Fragen: Wer? Was? Wann? Wo? – und erzählt ein paar Einzelheiten dazu. Dein Artikel wird mindestens 30 Zeilen lang. Recherchieren (Google, KI) ist erlaubt, schreiben musst du selbst.",
+      einleitung: "Willkommen in der Redaktion! Für die erste Ausgabe schreibst du drei Meldungen aus deiner Stadt: Was ist neu, was ist los, was ist kurios? Dein Artikel wird mindestens 30 Zeilen lang. Recherchieren (Google, KI) ist erlaubt, schreiben musst du selbst.",
       aufgaben: [
         { teil: "A · Die Redaktion kennenlernen" },
         { id: "redaktion", text: "Öffne auf dem Desktop den Ordner <b>Schülerzeitung</b> und darin den Ordner <b>Redaktion</b>.",
@@ -407,8 +439,6 @@ window.KL = window.KL || {};
         { id: "zwischen", text: "Schreibe <b>drei Meldungen</b>. Jede beginnt mit einer eigenen Zwischenüberschrift (eine Zeile, <b>fett</b>, <b>mindestens 12 pt</b>).",
           pruef: (P) => texte(P, ZIEL1).some(S1.zwischen),
           hinweis: (P) => { const t = texte(P, ZIEL1); if (!t.length) return null; const a = t.reduce((x, y) => (y.meldungen.length > x.meldungen.length ? y : x)); return zwischenDiagnose(a); } },
-        { id: "saetze", text: "Jede Meldung hat <b>mindestens 4 Sätze</b> und beantwortet: <b>Wer? Was? Wann? Wo?</b>",
-          pruef: (P) => texte(P, ZIEL1).some(S1.saetze) },
         { id: "laenge", text: `Dein Artikel ist insgesamt <b>mindestens ${MIN_ZEILEN1} Zeilen</b> lang. Die Zeilenzahl siehst du unten in der Statusleiste von Word.`,
           pruef: (P) => texte(P, ZIEL1).some(S1.laenge),
           hinweis: (P) => { const z = Math.max(0, ...texte(P, ZIEL1).map((a) => a.zeilen)); return z ? `Bisher ${z} von ${MIN_ZEILEN1} Zeilen.` : null; } },
@@ -434,20 +464,20 @@ window.KL = window.KL || {};
             const n = f.rs.length + f.gr.length;
             return n ? `In der gespeicherten Datei sind noch ${n} markierte ${n === 1 ? "Stelle" : "Stellen"}${f.rs.length ? `: ${f.rs.slice(0, 5).join(", ")}` : ""}.` : null;
           } },
-        { id: "fertig", text: `Die <b>gespeicherte</b> Datei enthält alles: Hauptüberschrift, drei Zwischenüberschriften, drei Meldungen mit je mindestens 4 Sätzen und insgesamt mindestens ${MIN_ZEILEN1} Zeilen.`,
-          pruef: (P) => { const a = gespeichert(P, ZIEL1); return !!a && S1.kopf(a) && S1.zwischen(a) && S1.saetze(a) && S1.laenge(a); },
+        { id: "fertig", text: `Die <b>gespeicherte</b> Datei enthält alles: Hauptüberschrift, drei Meldungen mit Zwischenüberschrift und insgesamt mindestens ${MIN_ZEILEN1} Zeilen.`,
+          pruef: (P) => { const a = gespeichert(P, ZIEL1); return !!a && S1.kopf(a) && S1.zwischen(a) && S1.meldungenMitText(a) && S1.laenge(a); },
           hinweis: (P) => {
             const a = gespeichert(P, ZIEL1);
             if (!a) return wo(P, ZIEL1, "datei") || "Die Datei ist noch nicht gespeichert.";
-            const fehlt = [!S1.kopf(a) && "Hauptüberschrift (fett, 16 pt, zentriert)", !S1.zwischen(a) && `drei Zwischenüberschriften (fett, 12 pt) – ${zwischenDiagnose(a) || ""}`, !S1.saetze(a) && "je 4 Sätze pro Meldung", !S1.laenge(a) && `${MIN_ZEILEN1} Zeilen (gespeichert sind ${a.zeilen})`].filter(Boolean);
+            const fehlt = [!S1.kopf(a) && "Hauptüberschrift (fett, 16 pt, zentriert)", !S1.zwischen(a) && `drei Zwischenüberschriften (fett, 12 pt) – ${zwischenDiagnose(a) || ""}`, !S1.meldungenMitText(a) && "Text unter jeder Zwischenüberschrift", !S1.laenge(a) && `${MIN_ZEILEN1} Zeilen (gespeichert sind ${a.zeilen})`].filter(Boolean);
             return fehlt.length ? `In der gespeicherten Datei fehlt noch: ${fehlt.join(" · ")}. Hast du nach den letzten Änderungen gespeichert?` : null;
           } },
         { id: "zu", text: "Schließe zum Schluss <b>alle Fenster</b> (Word und Explorer).",
           pruef: (P) => P.offen === 0 && pfadOk(P.fs, ZIEL1, "datei"),
           hinweis: (P) => wo(P, ZIEL1, "datei") },
       ],
-      bonus: { id: "bonus", text: "<b>Bonus für Schnelle:</b> Beantworte deinen Leserwunsch: Schreibe eine kurze Antwort (mindestens 5 Sätze) und speichere sie als <b>Antwort_Leserbrief.docx</b> im Ordner <b>Meine Stadt</b>.",
-        pruef: (P) => { const a = gespeichert(P, `${BASIS}/Meine Stadt/Antwort_Leserbrief.docx`); return !!a && a.saetze + (a.ueberschrift ? a.ueberschrift.saetze : 0) >= 5; } },
+      bonus: { id: "bonus", text: "<b>Bonus für Schnelle:</b> Beantworte deinen Leserwunsch: Schreibe eine kurze Antwort und speichere sie als <b>Antwort_Leserbrief.docx</b> im Ordner <b>Meine Stadt</b>.",
+        pruef: (P) => { const a = gespeichert(P, `${BASIS}/Meine Stadt/Antwort_Leserbrief.docx`); return !!a && a.woerter + (a.ueberschrift ? a.ueberschrift.woerter : 0) >= 30; } },
     },
     {
       nr: 2, thema: THEMEN[1][1], textsorte: "Rangliste", ordner: "Top 5 Musik", datei: "Top5_Musik.docx", minuten: 90,
@@ -487,7 +517,7 @@ window.KL = window.KL || {};
         { teil: "B · Deine Top 5 schreiben" },
         { id: "kopf", text: "Starte Word. Schreibe eine Hauptüberschrift, z. B. <b>„Meine Top 5: …“</b> – <b>fett</b>, <b>mindestens 16 pt</b>, <b>zentriert</b>.",
           pruef: (P) => texte(P, ZIEL2).some(S2.kopf) },
-        { id: "einleitung", text: "Schreibe darunter eine <b>Einleitung</b> mit mindestens 3 Sätzen: Welche Rolle spielt Musik in deinem Leben?",
+        { id: "einleitung", text: "Schreibe darunter eine <b>Einleitung</b>: Welche Rolle spielt Musik in deinem Leben?",
           pruef: (P) => texte(P, ZIEL2).some(S2.einleitung) },
         { id: "liste", text: "Schreibe deine Top 5 als <b>nummerierte Liste</b> (Start › Absatz › <b>Nummerierung</b> – oder tippe am Zeilenanfang <b>1.</b> und eine Leertaste). Ein Listenpunkt pro Song.",
           pruef: (P) => texte(P, ZIEL2).some(S2.liste),
@@ -495,7 +525,7 @@ window.KL = window.KL || {};
         { id: "listeformat", text: "In jedem Listenpunkt ist der <b>Songtitel kursiv</b> und der <b>Interpret fett</b>, z. B. <i>Titel</i> von <b>Interpret</b>.",
           pruef: (P) => texte(P, ZIEL2).some(S2.listeFormat),
           hinweis: (P) => { const t = texte(P, ZIEL2); return t.length ? listenDiagnose(t.reduce((x, y) => (S2.listenpunkte(y).filter((b) => b.kursivTeil && b.fettTeil).length > S2.listenpunkte(x).filter((b) => b.kursivTeil && b.fettTeil).length ? y : x))) : null; } },
-        { id: "absaetze", text: "Schreibe <b>unter der Liste</b> zu jedem Song einen eigenen Absatz mit mindestens 3 Sätzen: Warum gehört er in deine Top 5?",
+        { id: "absaetze", text: "Schreibe <b>unter der Liste</b> zu jedem Song einen eigenen Absatz: Warum gehört er in deine Top 5?",
           pruef: (P) => texte(P, ZIEL2).some(S2.absaetze) },
         { id: "laenge", text: `Dein Artikel ist insgesamt <b>mindestens ${MIN_ZEILEN2} Zeilen</b> lang.`,
           pruef: (P) => texte(P, ZIEL2).some(S2.laenge),
@@ -526,7 +556,7 @@ window.KL = window.KL || {};
           hinweis: (P) => {
             const a = gespeichert(P, ZIEL2);
             if (!a) return wo(P, ZIEL2, "datei") || "Die Datei ist noch nicht gespeichert.";
-            const fehlt = [!S2.kopf(a) && "Hauptüberschrift (fett, 16 pt, zentriert)", !S2.einleitung(a) && "Einleitung (3 Sätze vor der Liste)", !S2.liste(a) && "nummerierte Liste mit 5 Songs", !S2.listeFormat(a) && "Titel kursiv / Interpret fett", !S2.absaetze(a) && "5 Absätze unter der Liste", !S2.laenge(a) && `${MIN_ZEILEN2} Zeilen (gespeichert sind ${a.zeilen})`].filter(Boolean);
+            const fehlt = [!S2.kopf(a) && "Hauptüberschrift (fett, 16 pt, zentriert)", !S2.einleitung(a) && "Einleitung vor der Liste", !S2.liste(a) && "nummerierte Liste mit 5 Songs", !S2.listeFormat(a) && "Titel kursiv / Interpret fett", !S2.absaetze(a) && "5 Absätze unter der Liste", !S2.laenge(a) && `${MIN_ZEILEN2} Zeilen (gespeichert sind ${a.zeilen})`].filter(Boolean);
             return fehlt.length ? `In der gespeicherten Datei fehlt noch: ${fehlt.join(" · ")}. Hast du nach den letzten Änderungen gespeichert?` : null;
           } },
         { id: "zu", text: "Schließe zum Schluss alle Fenster.",
@@ -536,6 +566,92 @@ window.KL = window.KL || {};
       bonus: { id: "bonus", text: "<b>Bonus für Schnelle:</b> Lege im Ordner <b>Recherche</b> die Datei <b>Playlist_Klasse.docx</b> an: eine nummerierte Liste mit mindestens 10 Songs, die in deiner Klasse beliebt sind.",
         pruef: (P) => { const a = gespeichert(P, `${RECHERCHE2}/Playlist_Klasse.docx`); return !!a && S2.listenpunkte(a).length >= 10; } },
     },
+    {
+      nr: 3, thema: THEMEN[2][1], textsorte: "Porträt", ordner: "Traumberuf", datei: "Traumberuf.docx", minuten: 90,
+      laenge: { ziel: ZIEL3, zeilen: MIN_ZEILEN3 },
+      einleitung: "Welchen Beruf möchtest du später einmal ausüben? Stelle deinen Traumberuf in einem Porträt vor: was man dort macht, wie man ihn lernt und warum er zu dir passt. Vorher suchst du auf dem Computer Material von der Berufsmesse. Dein Artikel wird mindestens 30 Zeilen lang. Recherchieren ist erlaubt, schreiben musst du selbst.",
+      vorbereiten: (fsState) => {
+        knoten(fsState, `${BASIS}/Redaktion`, "Posteingang", { ordner: true });
+        knoten(fsState, POST, "Auftrag_Traumberuf.docx", { inhalt: AUFTRAG3, groesse: 15, datum: "23.11.2026 08:05" });
+        let pfad = "Dokumente";
+        VERSTECK3.split("/").slice(1).forEach((teil) => { knoten(fsState, pfad, teil, { ordner: true, datum: "12.09.2026 10:30" }); pfad += "/" + teil; });
+        if (!berufeDateien(fsState).length) knoten(fsState, VERSTECK3, "Berufe_ABC.docx", { inhalt: BERUFE_HTML, groesse: 31, datum: "12.09.2026 10:42" });
+      },
+      aufgaben: [
+        { teil: "A · Material von der Berufsmesse" },
+        { id: "auftrag", text: "Lies im <b>Posteingang</b> der Redaktion den neuen Auftrag der Chefredaktion.",
+          pruef: (P) => P.ev.has(`oeffne:${POST}/Auftrag_Traumberuf.docx`) || P.ev.has(`word:geoeffnet:${POST}/Auftrag_Traumberuf.docx`) },
+        { id: "ordner", text: "Lege die Ordnerstruktur an: <b>Traumberuf</b> im Ordner Schülerzeitung, darin <b>Recherche</b>.",
+          teile: [
+            ["haupt", "Ordner <b>Traumberuf</b>", (P) => pfadOk(P.fs, `${BASIS}/Traumberuf`, "ordner")],
+            ["unter", "Unterordner <b>Recherche</b> darin", (P) => pfadOk(P.fs, RECHERCHE3, "ordner")],
+          ],
+          hinweis: (P) => wo(P, RECHERCHE3, "ordner") },
+        { id: "suchen", text: "Irgendwo im Ordner <b>Dokumente</b> liegt die Datei <b>Berufe_ABC.docx</b>. Finde sie mit dem <b>Suchfeld</b> oben rechts im Datei-Explorer und öffne sie direkt aus den Suchergebnissen.",
+          pruef: (P) => [...P.ev].some((e) => e.startsWith("suchoeffne:") && /\/Berufe_ABC\.docx$/i.test(e)),
+          hinweis: (P) => ([...P.ev].some((e) => /^oeffne:.*\/Berufe_ABC\.docx$/i.test(e)) ? "Du hast die Datei geöffnet, aber nicht über die Suche. Öffne Dokumente, tippe den Namen ins Suchfeld und öffne sie aus den Ergebnissen." : null) },
+        { id: "kopieren", text: "<b>Kopiere</b> Berufe_ABC.docx in deinen Ordner <b>Recherche</b>. Das Original bleibt an seinem Platz.",
+          pruef: (P) => { const d = berufeDateien(P.fs); return d.some((n) => KL.gleicherPfad(KL.fs.pfadVon(P.fs, n.eltern), RECHERCHE3)) && !!KL.pfadFinden(P.fs, `${VERSTECK3}/Berufe_ABC.docx`); },
+          hinweis: (P) => {
+            const d = berufeDateien(P.fs);
+            const inRech = d.some((n) => KL.gleicherPfad(KL.fs.pfadVon(P.fs, n.eltern), RECHERCHE3));
+            if (inRech && !KL.pfadFinden(P.fs, `${VERSTECK3}/Berufe_ABC.docx`)) return "Das Original fehlt jetzt an seinem alten Platz – du hast die Datei verschoben statt kopiert. Kopieren: Strg+C, dann Strg+V. Bringe das Original zurück.";
+            return wo(P, RECHERCHE3, "ordner");
+          } },
+        { teil: "B · Dein Porträt schreiben" },
+        { id: "kopf", text: "Schreibe die Hauptüberschrift <b>„Mein Traumberuf: …“</b> – <b>fett</b>, <b>mindestens 16 pt</b>, <b>zentriert</b>.",
+          pruef: (P) => texte(P, ZIEL3).some(S3.kopf) },
+        { id: "abschnitte", text: "Gliedere dein Porträt in mindestens <b>drei Abschnitte</b>, z. B. „Das macht man in diesem Beruf“, „So wird man …“, „Warum der Beruf zu mir passt“. Jede Zwischenüberschrift ist <b>fett</b> und <u>unterstrichen</u>.",
+          pruef: (P) => texte(P, ZIEL3).some(S3.abschnitte),
+          hinweis: (P) => { const t = texte(P, ZIEL3); return t.length ? abschnittDiagnose(t.reduce((x, y) => (y.bloecke.length > x.bloecke.length ? y : x))) : null; } },
+        { id: "aufzaehlung", text: "Schreibe eine <b>Aufzählung mit Aufzählungszeichen</b> (•) mit mindestens 4 Punkten: Was sollte man für den Beruf können oder mitbringen?",
+          pruef: (P) => texte(P, ZIEL3).some(S3.aufzaehlung),
+          hinweis: (P) => { const t = texte(P, ZIEL3); if (!t.length) return null; const ul = Math.max(...t.map((a) => a.bloecke.filter((b) => b.liste === "ul").length)); const ol = Math.max(...t.map((a) => a.bloecke.filter((b) => b.liste === "ol").length)); return ol && !ul ? "Das ist eine nummerierte Liste. Gesucht sind Aufzählungszeichen (•): Start › Absatz › Aufzählungszeichen." : ul ? `Bisher ${ul} von 4 Aufzählungspunkten.` : null; } },
+        { id: "laenge", text: `Dein Artikel ist insgesamt <b>mindestens ${MIN_ZEILEN3} Zeilen</b> lang.`,
+          pruef: (P) => texte(P, ZIEL3).some(S3.laenge),
+          hinweis: (P) => { const z = Math.max(0, ...texte(P, ZIEL3).map((a) => a.zeilen)); return z ? `Bisher ${z} von ${MIN_ZEILEN3} Zeilen.` : null; } },
+        { id: "speichern", text: "Speichere früh als <b>Traumberuf.docx</b> im Ordner <b>Traumberuf</b>.",
+          pruef: (P) => pfadOk(P.fs, ZIEL3, "datei"),
+          hinweis: (P) => wo(P, ZIEL3, "datei") },
+        { id: "strgs", text: "Speichere zwischendurch mindestens dreimal mit der Tastenkombination.",
+          pruef: (P) => (P.aw.strgS || 0) >= 3 },
+        { teil: "C · Korrigieren und sichern" },
+        { id: "korrektur", text: "Korrigiere alle roten und blauen Stellen und speichere danach.",
+          pruef: (P) => {
+            const z = KL.pfadFinden(P.fs, ZIEL3);
+            if (!z || !z.inhalt || !KL.pruefung.istBereit()) return false;
+            const f = KL.pruefung.fehler(z.inhalt);
+            return !!f && f.rs.length === 0 && f.gr.length === 0 && KL.textAnalyse(z.inhalt).woerter >= 40;
+          },
+          hinweis: (P) => {
+            const z = KL.pfadFinden(P.fs, ZIEL3);
+            if (!z) return wo(P, ZIEL3, "datei");
+            if (!z.inhalt || !KL.pruefung.istBereit()) return null;
+            const f = KL.pruefung.fehler(z.inhalt);
+            const n = f.rs.length + f.gr.length;
+            return n ? `In der gespeicherten Datei sind noch ${n} markierte ${n === 1 ? "Stelle" : "Stellen"}${f.rs.length ? `: ${f.rs.slice(0, 5).join(", ")}` : ""}.` : null;
+          } },
+        { id: "fertig", text: `Die <b>gespeicherte</b> Datei enthält alles: Hauptüberschrift, drei Abschnitte mit Zwischenüberschrift, Aufzählung und mindestens ${MIN_ZEILEN3} Zeilen.`,
+          pruef: (P) => { const a = gespeichert(P, ZIEL3); return !!a && S3.kopf(a) && S3.abschnitte(a) && S3.aufzaehlung(a) && S3.laenge(a); },
+          hinweis: (P) => {
+            const a = gespeichert(P, ZIEL3);
+            if (!a) return wo(P, ZIEL3, "datei") || "Die Datei ist noch nicht gespeichert.";
+            const fehlt = [!S3.kopf(a) && "Hauptüberschrift (fett, 16 pt, zentriert)", !S3.abschnitte(a) && "drei Zwischenüberschriften (fett, unterstrichen)", !S3.aufzaehlung(a) && "Aufzählung mit 4 Punkten", !S3.laenge(a) && `${MIN_ZEILEN3} Zeilen (gespeichert sind ${a.zeilen})`].filter(Boolean);
+            return fehlt.length ? `In der gespeicherten Datei fehlt noch: ${fehlt.join(" · ")}. Hast du nach den letzten Änderungen gespeichert?` : null;
+          } },
+        { id: "archiv", text: "Lege im Ordner <b>Redaktion</b> den Ordner <b>Archiv</b> an und kopiere deine fertige Datei als <b>Sicherungskopie</b> hinein.",
+          pruef: (P) => { const k = KL.pfadFinden(P.fs, `${ARCHIV}/Traumberuf.docx`); return !!k && !!k.inhalt && pfadOk(P.fs, ZIEL3, "datei"); },
+          hinweis: (P) => {
+            if (KL.pfadFinden(P.fs, `${ARCHIV}/Traumberuf.docx`) && !KL.pfadFinden(P.fs, ZIEL3)) return "Die Datei fehlt jetzt im Ordner Traumberuf – du hast sie verschoben statt kopiert.";
+            return wo(P, `${ARCHIV}/Traumberuf.docx`, "datei");
+          } },
+        { id: "zu", text: "Schließe zum Schluss alle Fenster.",
+          pruef: (P) => P.offen === 0 && pfadOk(P.fs, ZIEL3, "datei"),
+          hinweis: (P) => wo(P, ZIEL3, "datei") },
+      ],
+      bonus: { id: "bonus", text: "<b>Bonus für Schnelle:</b> Lege im Ordner <b>Recherche</b> die Datei <b>Fragen_an_Profis.docx</b> an: eine nummerierte Liste mit mindestens 5 Fragen, die du jemandem aus deinem Traumberuf stellen würdest.",
+        pruef: (P) => { const a = gespeichert(P, `${RECHERCHE3}/Fragen_an_Profis.docx`); return !!a && a.bloecke.filter((b) => b.liste === "ol").length >= 5; } },
+    },
   ];
   KL.aufgabenListe = (def) => def.aufgaben.filter((a) => a.id);
 
@@ -544,6 +660,7 @@ window.KL = window.KL || {};
     const out = [];
     if (op === "navigiere" && x.pfad) out.push(`navigiere:${x.pfad}`);
     if (op === "oeffne" && x.pfad) out.push(`oeffne:${x.pfad}`);
+    if (op === "oeffne" && x.pfad && x.perSuche) out.push(`suchoeffne:${x.pfad}`);
     if (op === "auswahl") {
       const ordner = (x.ordner || "").split("/").pop();
       if (x.art === "klick") out.push(`auswahl:klick:${ordner}`);
