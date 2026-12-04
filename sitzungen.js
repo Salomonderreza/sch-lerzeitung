@@ -319,7 +319,7 @@ window.KL = window.KL || {};
     const gut = a.meldungen.filter((m) => m.kopf.pt >= 12).length;
     const probleme = [];
     a.bloecke.slice(1).forEach((b) => {
-      const kurz = b.woerter >= 1 && b.woerter <= 8 && b.saetze <= 1 && !/[.!?:,;]$/.test(b.text);
+      const kurz = b.woerter >= 1 && b.woerter <= 8 && b.saetze <= 1 && !/[.,;]$/.test(b.text);
       if (!kurz) return;
       const fehlt = [!b.fett && "nicht ganz fett", b.pt < 12 && `nur ${b.pt} pt`].filter(Boolean);
       if (fehlt.length) probleme.push(`„${b.text}“ (${fehlt.join(", ")})`);
@@ -384,7 +384,7 @@ window.KL = window.KL || {};
   const AUFTRAG3 = `<p><b><span style="font-size: 14pt;">Auftrag für die dritte Ausgabe</span></b></p><p>Liebe Redaktion,</p><p>diesmal stellt ihr euren <b>Traumberuf</b> vor – als Porträt mit Zwischenüberschriften und einer Aufzählung, was man für den Beruf können sollte. Legt dafür den Ordner <b>Traumberuf</b> mit einem Unterordner <b>Recherche</b> an.</p><p>Auf dem Computer liegt irgendwo im Ordner <b>Dokumente</b> die Datei <b>Berufe_ABC.docx</b> von der Berufsmesse. Sucht sie und legt eine <b>Kopie</b> in euren Recherche-Ordner – das Original muss bleiben, wo es ist.</p><p>Wenn euer Porträt fertig ist, legt eine Sicherungskopie im Ordner <b>Redaktion › Archiv</b> ab.</p><p>Viele Grüße<br>eure Chefredaktion</p>`;
   const S3 = {
     kopf: (a) => !!a.ueberschrift && a.ueberschrift.fett && a.ueberschrift.pt >= 16 && a.ueberschrift.ausrichtung === "center",
-    istKopfZeile: (b) => !b.liste && b.woerter >= 1 && b.woerter <= 12 && b.saetze <= 1 && !/[.!?:,;]$/.test(b.text),
+    istKopfZeile: (b) => !b.liste && b.woerter >= 1 && b.woerter <= 12 && b.saetze <= 1 && !/[.,;]$/.test(b.text),
     abschnitte: (a) => a.bloecke.slice(1).filter((b) => S3.istKopfZeile(b) && b.fett && b.unterstrichen).length >= 3,
     aufzaehlung: (a) => a.bloecke.filter((b) => b.liste === "ul").length >= 4,
     laenge: (a) => a.zeilen >= MIN_ZEILEN3,
