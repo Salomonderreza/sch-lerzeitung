@@ -13,7 +13,7 @@ window.KL = window.KL || {};
     [1, "Eine Meldung aus meiner Stadt", "Kurzmeldung", "Meine Stadt", "Meldung_Stadt.docx"],
     [2, "Top 5: Musik, die mich begleitet", "Rangliste", "Top 5 Musik", "Top5_Musik.docx"],
     [3, "Mein Traumberuf", "Porträt", "Traumberuf", "Traumberuf.docx"],
-    [4, "Eine Nachricht aus Social Media", "Bericht", "Social Media", "Nachricht_Social_Media.docx"],
+    [4, "Meine 3 Lieblingskanäle auf Social Media", "Vergleich mit Tabelle", "Social Media", "Lieblingskanaele.docx"],
     [5, "Reportage: KI in meinem Alltag", "Reportage mit Bild", "05_KI", "Reportage_KI.docx"],
     [6, "Rezension: Ein Film oder eine Serie", "Rezension", "06_Film_Serie", "Rezension_Film.docx"],
     [7, "App-Test: Zwei Apps im Vergleich", "Vergleich", "07_App_Test", "App_Test.docx"],
@@ -120,7 +120,7 @@ window.KL = window.KL || {};
     });
     // lose Knoten in einen echten Block legen (nur für die Analyse)
     out.forEach((b) => { if (b.virtuell) b.nodes.forEach((n) => b.el.appendChild(n.cloneNode(true))); });
-    return out.flatMap((b) => zeilenTeilen(b.el));
+    return out.flatMap((b) => (b.el.tagName === "TABLE" ? [b.el] : zeilenTeilen(b.el)));
   }
   // Ein Absatz mit Zeilenumbrüchen (<br>, z. B. durch Einfügen oder
   // Umschalt+Enter) wird in einzelne Zeilen geteilt – sonst würde eine
@@ -157,7 +157,20 @@ window.KL = window.KL || {};
     }
     return "left";
   }
+  // Tabelle: ein eigener Block mit Zeilen/Zellen (Text und Fett je Zelle)
+  function tabellenInfo(t) {
+    const zeilen = [...t.querySelectorAll("tr")].filter((tr) => tr.closest("table") === t).map((tr) => [...tr.children].filter((c) => /^(TD|TH)$/.test(c.tagName)).map((c) => {
+      const tn = []; const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT); let n;
+      while ((n = w.nextNode())) if (n.data.trim()) tn.push(n);
+      const st = tn.map((x) => stil(x, c));
+      return { text: KL.util.norm(c.textContent).trim(), fett: st.length > 0 && st.every((x) => x.fett) };
+    }));
+    const text = zeilen.map((z) => z.map((c) => c.text).join(" · ")).join(" / ");
+    return { text, tabelle: zeilen, liste: null, nummer: 0, fettTeil: false, kursivTeil: false, fett: false, unterstrichen: false, pt: 11, ausrichtung: "left",
+      woerter: zeilen.flat().reduce((a, c) => a + c.text.split(/\s+/).filter((x) => /[\p{L}\d]/u.test(x)).length, 0), saetze: 0 };
+  }
   function blockInfo(b) {
+    if (b.tagName === "TABLE") return tabellenInfo(b);
     const tn = [];
     const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
     let n; while ((n = w.nextNode())) if (n.data.trim()) tn.push(n);
@@ -182,20 +195,21 @@ window.KL = window.KL || {};
     const box = document.createElement("div");
     box.innerHTML = html || "";
     const bl = bloecke(box).filter((b) => KL.util.norm(b.textContent)).map(blockInfo);
-    const res = { ueberschrift: null, bloecke: bl, meldungen: [], saetze: 0, woerter: 0, zeichen: 0, zeilen: 0, saetzeGross: 0, doppelLeer: 0, absaetze: bl.length };
+    const res = { ueberschrift: null, bloecke: bl, meldungen: [], tabellen: [], saetze: 0, woerter: 0, zeichen: 0, zeilen: 0, saetzeGross: 0, doppelLeer: 0, absaetze: bl.length };
     if (!bl.length) return res;
     res.ueberschrift = bl[0];
     // Meldungen: jede beginnt mit einer Zwischenüberschrift (ganz fett, kurz)
     let akt = null;
     bl.slice(1).forEach((b) => {
-      if (b.fett && b.woerter <= 12 && b.saetze <= 1) { akt = { kopf: b, saetze: 0, woerter: 0 }; res.meldungen.push(akt); }
-      else if (akt) { akt.saetze += b.saetze; akt.woerter += b.woerter; }
+      if (!b.tabelle && b.fett && b.woerter <= 12 && b.saetze <= 1) { akt = { kopf: b, saetze: 0, woerter: 0, texte: [] }; res.meldungen.push(akt); }
+      else if (akt) { akt.saetze += b.saetze; akt.woerter += b.woerter; akt.texte.push(b.text); }
     });
-    const rumpf = bl.slice(1).map((b) => b.text).join(" ");
+    res.tabellen = bl.filter((b) => b.tabelle);
+    const rumpf = bl.slice(1).filter((b) => !b.tabelle).map((b) => b.text).join(" ");
     const saetze = SATZ(rumpf);
     res.saetze = saetze.length;
     res.saetzeGross = saetze.filter((x) => /^[„"»(]?\p{Lu}/u.test(x)).length;
-    const alle = bl.map((b) => b.text).join(" ");
+    const alle = bl.map((b) => (b.tabelle ? b.tabelle.flat().map((c) => c.text).join(" ") : b.text)).join(" ");
     res.woerter = bl.reduce((a, b) => a + b.woerter, 0);
     res.zeichen = alle.length;
     res.zeilen = KL.zeilenZaehlen(html);
@@ -398,6 +412,52 @@ window.KL = window.KL || {};
     return `Erkannt: ${gut} von 3 Zwischenüberschriften.${probleme.length ? ` Noch nicht fertig formatiert: ${probleme.slice(0, 4).join(" · ")}.` : ""}`;
   }
   const berufeDateien = (fsState) => mitInhalt(fsState, BERUFE_MARKE);
+
+  // ---------- Sitzung 4: Meine 3 Lieblingskanäle auf Social Media ----------
+  const ZIEL4 = `${BASIS}/Social Media/Lieblingskanaele.docx`;
+  const RECHERCHE4 = `${BASIS}/Social Media/Recherche`;
+  const MIN_ZEILEN4 = 30;
+  const SPALTEN4 = ["Kanal", "Plattform", "Abonnenten", "Beiträge", "Likes"];
+  const NEUESTE4 = "Redaktionsnotiz_C.docx";
+  const AUFTRAG4 = `<p><b><span style="font-size: 14pt;">Auftrag für die vierte Ausgabe</span></b></p><p>Liebe Redaktion,</p><p>diesmal geht es um Social Media. Stellt eure <b>drei Lieblingskanäle</b> vor: Wer steckt dahinter? Was zeigt der Kanal? Wie findet ihr die Inhalte – und wo wird Werbung gemacht? Vergleicht die drei Kanäle in einer <b>Tabelle</b> mit den Spalten <b>Kanal, Plattform, Abonnenten, Beiträge, Likes</b>. Schreibt unter die Tabelle, von wann die Zahlen sind und woher sie stammen. Am Ende steht ein <b>Fazit</b>.</p><p>Legt dafür den Ordner <b>Social Media</b> mit einem Unterordner <b>Recherche</b> an. Die alten Redaktionsnotizen im Posteingang sind erledigt: bitte löschen.</p><p><b>Regeln für diese Ausgabe:</b></p><ul><li>nur öffentliche Kanäle von bekannten Personen oder Marken – keine privaten Profile</li><li>keine Screenshots und keine Fotos – wir beschreiben in eigenen Worten</li><li>Kritik ist erlaubt, aber sachlich und begründet</li></ul><p>Viele Grüße<br>eure Chefredaktion</p>`;
+  const NOTIZEN4 = [
+    ["Redaktionsnotiz_A.docx", "17.11.2026 14:20", 11, "<p>Notiz: Der Drucker im Redaktionsraum ist repariert.</p>"],
+    ["Redaktionsnotiz_B.docx", "09.11.2026 10:05", 13, "<p>Notiz: Bitte denkt an die Leserbriefe – Antworten bis Freitag.</p>"],
+    [NEUESTE4, "30.11.2026 07:58", 19, AUFTRAG4],
+    ["Redaktionsnotiz_D.docx", "24.11.2026 16:45", 22, "<p>Notiz: Die Musik-Seite ist fertig. Danke an alle!</p>"],
+    ["Redaktionsnotiz_E.docx", "03.11.2026 08:30", 12, "<p>Notiz: Raum 204 ist am Montag belegt. Wir treffen uns in Raum 112.</p>"],
+    ["Redaktionsnotiz_F.docx", "26.11.2026 12:10", 14, "<p>Notiz: Wer hat den USB-Stick der Redaktion? Bitte zurücklegen.</p>"],
+  ];
+  const ALTE4 = NOTIZEN4.map((x) => x[0]).filter((n) => n !== NEUESTE4);
+  const nnZelle = (t) => KL.util.norm(t || "").trim().replace(/[:.]$/, "").toLowerCase();
+  const S4 = {
+    kopf: (a) => !!a.ueberschrift && a.ueberschrift.fett && a.ueberschrift.pt >= 16 && a.ueberschrift.ausrichtung === "center",
+    // Abschnitte: alle Zwischenüberschriften außer dem Fazit
+    kanaele: (a) => a.meldungen.filter((m) => !/fazit/i.test(m.kopf.text) && m.saetze >= 1),
+    fazit: (a) => a.meldungen.some((m) => /fazit/i.test(m.kopf.text) && m.saetze >= 1),
+    einleitung: (a) => { const i = a.bloecke.findIndex((b, k) => k > 0 && a.meldungen.some((m) => m.kopf === b)); return i > 1 && a.bloecke.slice(1, i).some((b) => !b.tabelle && b.saetze >= 1 && b.woerter >= 8); },
+    werbung: (a) => a.meldungen.filter((m) => /werb|sponsor|anzeige|kooperation|gesponsert|partnerschaft|rabattcode|produktplatzierung/i.test(m.texte.join(" "))).length >= 3,
+    // die Vergleichstabelle: Kopfzeile mit den fünf Spalten
+    tabelle: (a) => a.tabellen.find((t) => t.tabelle[0] && SPALTEN4.every((s, i) => nnZelle(t.tabelle[0][i] && t.tabelle[0][i].text) === s.toLowerCase())) || null,
+    datenzeilen: (t) => t.tabelle.slice(1).filter((z) => z.length >= 5 && z[0].text && z[1].text && [2, 3, 4].every((i) => /\d/.test(z[i].text))),
+    kopfzeile: (a) => !!S4.tabelle(a),
+    daten: (a) => { const t = S4.tabelle(a); return !!t && S4.datenzeilen(t).length >= 3; },
+    kopfFett: (a) => { const t = S4.tabelle(a); return !!t && t.tabelle[0].every((c) => !c.text || c.fett); },
+    stand: (a) => { const t = S4.tabelle(a); if (!t) return false; const i = a.bloecke.indexOf(t); const n = a.bloecke[i + 1]; return !!n && !n.tabelle && /stand/i.test(n.text) && /quelle/i.test(n.text) && /\d/.test(n.text); },
+    laenge: (a) => a.zeilen >= MIN_ZEILEN4,
+  };
+  function tabellenDiagnose(a) {
+    if (!a) return null;
+    if (!a.tabellen.length) return "Noch keine Tabelle gefunden. Tabellen findest du in Word auf der Registerkarte „Einfügen“.";
+    const t = S4.tabelle(a);
+    if (!t) {
+      const k = a.tabellen[0].tabelle[0] || [];
+      return `Die erste Zeile deiner Tabelle lautet: ${k.map((c) => `„${c.text || "leer"}“`).join(" | ")}. Verlangt sind genau diese fünf Spalten in dieser Reihenfolge: ${SPALTEN4.join(" | ")}.`;
+    }
+    const d = S4.datenzeilen(t).length;
+    return d < 3 ? `Bisher ${d} von 3 Kanälen vollständig: In jeder Zeile stehen Kanal und Plattform, in den Spalten Abonnenten, Beiträge und Likes jeweils eine Zahl.` : null;
+  }
+  const notizenGeloescht = (fsState) => ALTE4.every((n) => !KL.pfadFinden(fsState, `${POST}/${n}`));
 
   const leserbriefeGelesen = (P) => [...P.ev].filter((e) => e.startsWith(`word:geoeffnet:${BASIS}/Redaktion/Leserbriefe/`)).length;
 
@@ -652,6 +712,107 @@ window.KL = window.KL || {};
       bonus: { id: "bonus", text: "<b>Bonus für Schnelle:</b> Lege im Ordner <b>Recherche</b> die Datei <b>Fragen_an_Profis.docx</b> an: eine nummerierte Liste mit mindestens 5 Fragen, die du jemandem aus deinem Traumberuf stellen würdest.",
         pruef: (P) => { const a = gespeichert(P, `${RECHERCHE3}/Fragen_an_Profis.docx`); return !!a && a.bloecke.filter((b) => b.liste === "ol").length >= 5; } },
     },
+    {
+      nr: 4, thema: THEMEN[3][1], textsorte: "Vergleich mit Tabelle", ordner: "Social Media", datei: "Lieblingskanaele.docx", minuten: 90,
+      laenge: { ziel: ZIEL4, zeilen: MIN_ZEILEN4 },
+      einleitung: "Welchen Kanälen folgst du am liebsten? Stelle deine drei Lieblingskanäle vor: die Person dahinter, die Inhalte und deine Bewertung. Mit einer Tabelle vergleichst du die Zahlen der drei Kanäle. Den Auftrag findest du diesmal nur, wenn du die Dateien im Posteingang geschickt sortierst. Dein Artikel wird mindestens 30 Zeilen lang. Recherchieren ist erlaubt, schreiben musst du selbst.",
+      vorbereiten: (fsState) => {
+        knoten(fsState, `${BASIS}/Redaktion`, "Posteingang", { ordner: true });
+        NOTIZEN4.forEach(([name, datum, groesse, html]) => knoten(fsState, POST, name, { inhalt: html, groesse, datum }));
+        // Themenliste auf den aktuellen Stand bringen (Thema 4)
+        const tl = KL.pfadFinden(fsState, `${BASIS}/Redaktion/Themenliste.docx`);
+        if (tl && tl.inhalt && (tl.inhalt.includes("Nachricht_Social_Media") || tl.inhalt.includes("Ordner: Musik ·"))) tl.inhalt = THEMENLISTE_HTML;
+      },
+      aufgaben: [
+        { teil: "A · Den Auftrag finden" },
+        { id: "auftrag", text: "Im <b>Posteingang</b> liegen sechs Redaktionsnotizen. Nur die <b>neueste</b> enthält den Auftrag. Finde sie, ohne alle zu öffnen:",
+          teile: [
+            ["sortieren", "Dateien nach <b>Änderungsdatum</b> sortieren", (P) => P.ev.has("sortiert:datum")],
+            ["oeffnen", "die neueste Notiz öffnen und lesen", (P) => P.ev.has(`oeffne:${POST}/${NEUESTE4}`) || P.ev.has(`word:geoeffnet:${POST}/${NEUESTE4}`)],
+          ],
+          hinweis: (P) => {
+            const falsch = ALTE4.filter((n) => P.ev.has(`oeffne:${POST}/${n}`) || P.ev.has(`word:geoeffnet:${POST}/${n}`));
+            return falsch.length && !P.ev.has(`oeffne:${POST}/${NEUESTE4}`) ? `${falsch.length === 1 ? "Diese Notiz ist" : "Diese Notizen sind"} veraltet: ${falsch.map((n) => n.replace(".docx", "")).join(", ")}. Achte auf das Änderungsdatum.` : null;
+          } },
+        { id: "ordner", text: "Lege die Ordnerstruktur aus dem Auftrag an.",
+          teile: [
+            ["haupt", "Ordner <b>Social Media</b> im Ordner Schülerzeitung", (P) => pfadOk(P.fs, `${BASIS}/Social Media`, "ordner")],
+            ["unter", "Unterordner <b>Recherche</b> darin", (P) => pfadOk(P.fs, RECHERCHE4, "ordner")],
+          ],
+          hinweis: (P) => wo(P, RECHERCHE4, "ordner") },
+        { id: "aufraeumen", text: "Lösche die <b>fünf veralteten</b> Notizen auf einmal. Die neueste Notiz bleibt im Posteingang.",
+          pruef: (P) => notizenGeloescht(P.fs) && pfadOk(P.fs, `${POST}/${NEUESTE4}`, "datei"),
+          hinweis: (P) => {
+            if (!KL.pfadFinden(P.fs, `${POST}/${NEUESTE4}`)) return `Die neueste Notiz (${NEUESTE4.replace(".docx", "")}) fehlt – hole sie aus dem Papierkorb zurück.`;
+            const rest = ALTE4.filter((n) => KL.pfadFinden(P.fs, `${POST}/${n}`)).length;
+            return rest && rest < 5 ? `Noch ${rest} veraltete ${rest === 1 ? "Notiz" : "Notizen"} im Posteingang.` : null;
+          } },
+        { teil: "B · Deine Lieblingskanäle vorstellen" },
+        { id: "kopf", text: "Hauptüberschrift im Zeitungsformat (fett, mindestens 16 pt, zentriert).",
+          pruef: (P) => texte(P, ZIEL4).some(S4.kopf) },
+        { id: "einleitung", text: "Eine kurze Einleitung unter der Hauptüberschrift: Warum Social Media? Wie nutzt du es?",
+          pruef: (P) => texte(P, ZIEL4).some(S4.einleitung) },
+        { id: "kanaele", text: "Drei Abschnitte – einer je Kanal – mit <b>fetter Zwischenüberschrift</b>: Wer steckt dahinter? Was zeigt der Kanal? Wie bewertest du die Inhalte?",
+          pruef: (P) => texte(P, ZIEL4).some((a) => S4.kanaele(a).length >= 3),
+          hinweis: (P) => { const t = texte(P, ZIEL4); if (!t.length) return null; const n = Math.max(...t.map((a) => S4.kanaele(a).length)); return n < 3 ? `Erkannt: ${n} von 3 Abschnitten mit fetter Zwischenüberschrift und Text darunter.` : null; } },
+        { id: "werbung", text: "In jedem Kanal-Abschnitt: Wird dort <b>Werbung</b> gemacht (Sponsoring, Kooperationen, Rabattcodes)? Woran erkennst du sie?",
+          pruef: (P) => texte(P, ZIEL4).some(S4.werbung) },
+        { id: "tabelle", text: "Eine Vergleichstabelle mit den Spalten <b>Kanal | Plattform | Abonnenten | Beiträge | Likes</b>:",
+          teile: [
+            ["kopf", "Kopfzeile mit genau diesen fünf Spalten", (P) => texte(P, ZIEL4).some(S4.kopfzeile)],
+            ["daten", "je Kanal eine Zeile mit Zahlen", (P) => texte(P, ZIEL4).some(S4.daten)],
+            ["fett", "Kopfzeile fett", (P) => texte(P, ZIEL4).some(S4.kopfFett)],
+          ],
+          hinweis: (P) => { const t = texte(P, ZIEL4); return t.length ? tabellenDiagnose(t.reduce((x, y) => (y.tabellen.length > x.tabellen.length ? y : x))) : null; } },
+        { id: "stand", text: "Direkt unter der Tabelle: eine Zeile mit <b>Stand</b> (Datum) und <b>Quelle</b> der Zahlen.",
+          pruef: (P) => texte(P, ZIEL4).some(S4.stand) },
+        { id: "fazit", text: "Ein Abschnitt <b>Fazit</b>: Was zeigen die Zahlen – und ist der größte Kanal auch dein Favorit?",
+          pruef: (P) => texte(P, ZIEL4).some(S4.fazit) },
+        { id: "laenge", text: `Dein Artikel ist insgesamt <b>mindestens ${MIN_ZEILEN4} Zeilen</b> lang.`,
+          pruef: (P) => texte(P, ZIEL4).some(S4.laenge),
+          hinweis: (P) => { const z = Math.max(0, ...texte(P, ZIEL4).map((a) => a.zeilen)); return z ? `Bisher ${z} von ${MIN_ZEILEN4} Zeilen.` : null; } },
+        { id: "speichern", text: "Gespeichert als <b>Lieblingskanaele.docx</b> im Ordner <b>Social Media</b>.",
+          pruef: (P) => pfadOk(P.fs, ZIEL4, "datei"),
+          hinweis: (P) => wo(P, ZIEL4, "datei") },
+        { id: "strgs", text: "Zwischendurch mindestens dreimal per Tastenkombination gespeichert.",
+          pruef: (P) => (P.aw.strgS || 0) >= 3 },
+        { teil: "C · Korrigieren und sichern" },
+        { id: "korrektur", text: "Keine roten und blauen Stellen mehr in der gespeicherten Datei. Namen von Kanälen darfst du ins Wörterbuch aufnehmen.",
+          pruef: (P) => {
+            const z = KL.pfadFinden(P.fs, ZIEL4);
+            if (!z || !z.inhalt || !KL.pruefung.istBereit()) return false;
+            const f = KL.pruefung.fehler(z.inhalt);
+            return !!f && f.rs.length === 0 && f.gr.length === 0 && KL.textAnalyse(z.inhalt).woerter >= 40;
+          },
+          hinweis: (P) => {
+            const z = KL.pfadFinden(P.fs, ZIEL4);
+            if (!z) return wo(P, ZIEL4, "datei");
+            if (!z.inhalt || !KL.pruefung.istBereit()) return null;
+            const f = KL.pruefung.fehler(z.inhalt);
+            const n = f.rs.length + f.gr.length;
+            return n ? `In der gespeicherten Datei sind noch ${n} markierte ${n === 1 ? "Stelle" : "Stellen"}${f.rs.length ? `: ${f.rs.slice(0, 5).join(", ")}` : ""}.` : null;
+          } },
+        { id: "fertig", text: `Die <b>gespeicherte</b> Datei ist vollständig: Hauptüberschrift, Einleitung, drei Kanäle mit Werbung, Tabelle mit Stand/Quelle, Fazit, ${MIN_ZEILEN4} Zeilen.`,
+          pruef: (P) => { const a = gespeichert(P, ZIEL4); return !!a && S4.kopf(a) && S4.einleitung(a) && S4.kanaele(a).length >= 3 && S4.werbung(a) && S4.daten(a) && S4.kopfFett(a) && S4.stand(a) && S4.fazit(a) && S4.laenge(a); },
+          hinweis: (P) => {
+            const a = gespeichert(P, ZIEL4);
+            if (!a) return wo(P, ZIEL4, "datei") || "Die Datei ist noch nicht gespeichert.";
+            const fehlt = [!S4.kopf(a) && "Hauptüberschrift", !S4.einleitung(a) && "Einleitung", S4.kanaele(a).length < 3 && "drei Kanal-Abschnitte", !S4.werbung(a) && "Werbung in jedem Kanal-Abschnitt", !S4.daten(a) && "vollständige Tabelle", S4.daten(a) && !S4.kopfFett(a) && "fette Kopfzeile", !S4.stand(a) && "Stand/Quelle unter der Tabelle", !S4.fazit(a) && "Fazit", !S4.laenge(a) && `${MIN_ZEILEN4} Zeilen (gespeichert sind ${a.zeilen})`].filter(Boolean);
+            return fehlt.length ? `In der gespeicherten Datei fehlt noch: ${fehlt.join(" · ")}. Hast du nach den letzten Änderungen gespeichert?` : null;
+          } },
+        { id: "archiv", text: "Eine <b>Sicherungskopie</b> deiner fertigen Datei liegt im Ordner <b>Redaktion › Archiv</b>.",
+          pruef: (P) => { const k = KL.pfadFinden(P.fs, `${ARCHIV}/Lieblingskanaele.docx`); return !!k && !!k.inhalt && pfadOk(P.fs, ZIEL4, "datei"); },
+          hinweis: (P) => {
+            if (KL.pfadFinden(P.fs, `${ARCHIV}/Lieblingskanaele.docx`) && !KL.pfadFinden(P.fs, ZIEL4)) return "Die Datei fehlt jetzt im Ordner Social Media – du hast sie verschoben statt kopiert.";
+            return wo(P, `${ARCHIV}/Lieblingskanaele.docx`, "datei");
+          } },
+        { id: "zu", text: "Alle Fenster geschlossen.",
+          pruef: (P) => P.offen === 0 && pfadOk(P.fs, ZIEL4, "datei"),
+          hinweis: (P) => wo(P, ZIEL4, "datei") },
+      ],
+      bonus: { id: "bonus", text: "<b>Bonus für Schnelle:</b> Im Ordner <b>Recherche</b> liegt <b>Werbung_Check.docx</b> mit einer Tabelle: Kanal | Werbung erkannt? | Woran? – für mindestens 5 Kanäle.",
+        pruef: (P) => { const a = gespeichert(P, `${RECHERCHE4}/Werbung_Check.docx`); return !!a && a.tabellen.some((t) => t.tabelle.length >= 6 && t.tabelle[0].length >= 3 && t.tabelle.slice(1).filter((z) => z[0] && z[0].text).length >= 5); } },
+    },
   ];
   KL.aufgabenListe = (def) => def.aufgaben.filter((a) => a.id);
 
@@ -661,6 +822,7 @@ window.KL = window.KL || {};
     if (op === "navigiere" && x.pfad) out.push(`navigiere:${x.pfad}`);
     if (op === "oeffne" && x.pfad) out.push(`oeffne:${x.pfad}`);
     if (op === "oeffne" && x.pfad && x.perSuche) out.push(`suchoeffne:${x.pfad}`);
+    if (op === "sortieren" && x.key) { out.push(`sortiert:${x.key}`); out.push(`sortiert:${x.key}:${x.dir < 0 ? "ab" : "auf"}`); }
     if (op === "auswahl") {
       const ordner = (x.ordner || "").split("/").pop();
       if (x.art === "klick") out.push(`auswahl:klick:${ordner}`);

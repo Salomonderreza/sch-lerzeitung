@@ -27,9 +27,14 @@ KL.pruefung = (() => {
     } catch (e) { console.warn("Rechtschreibprüfung nicht verfügbar", e); return false; }
   })();
 
+  // Neuere Wörter, die Word kennt, das freie Wörterbuch aber (noch) nicht
+  const ZUSATZ = new Set(("Like Likes liken likt gelikt geliked Mio Mrd Follower Followern Followerin Followerinnen Post Posts posten postet gepostet Reel Reels Story Storys Stories " +
+    "Influencer Influencern Influencerin Influencerinnen YouTuber YouTubern YouTuberin YouTuberinnen Streamer Streamern Streamerin Streamerinnen streamen streamt gestreamt Stream Streams Livestream Livestreams " +
+    "Hashtag Hashtags Clip Clips Content Creator Creatorin Creatorinnen Vlog Vlogs Vlogger Vloggerin Podcast Podcasts Emoji Emojis Shorts Selfie Selfies Abo Abos Rabattcode Rabattcodes Feed Feeds Account Accounts Kanälen Challenge Challenges Tutorial Tutorials Comedy Gaming Gamer Gamerin Let's " +
+    "YouTube TikTok Instagram Twitch Snapchat WhatsApp Facebook Pinterest Spotify Netflix Threads Discord").split(" "));
   function richtig(w) {
     if (!hs) return true;
-    if (benutzer.has(w) || ignoriert.has(w)) return true;
+    if (benutzer.has(w) || ignoriert.has(w) || ZUSATZ.has(w)) return true;
     if (w.length < 2 || /\d/.test(w)) return true;
     if (/^\p{Lu}{2,5}s?$/u.test(w)) return true; // Abkürzungen wie KI, OGS
     if (cacheOk.has(w)) return cacheOk.get(w);
@@ -130,7 +135,7 @@ KL.pruefung = (() => {
 
   // ---------- Text eines Absatzes mit Zuordnung zu Textknoten ----------
   function bloeckeVon(root) {
-    const kinder = [...root.children].flatMap((el) => (/^(OL|UL)$/.test(el.tagName) ? [...el.children] : [el])).filter((el) => /^(P|DIV|H\d|LI)$/.test(el.tagName));
+    const kinder = [...root.children].flatMap((el) => (/^(OL|UL)$/.test(el.tagName) ? [...el.children] : el.tagName === "TABLE" ? [...el.querySelectorAll("td, th")] : [el])).filter((el) => /^(P|DIV|H\d|LI|TD|TH)$/.test(el.tagName));
     return kinder.length ? kinder : [root];
   }
   function abbild(block) {
@@ -172,7 +177,7 @@ KL.pruefung = (() => {
         if (ende === caretOff) continue; // Wort wird gerade getippt
         if (!richtig(wort)) out.push({ typ: "rs", wort, start: m.index, ende, block, ab, meldung: "Rechtschreibung" });
       }
-      const istListe = block.tagName === "LI";
+      const istListe = /^(LI|TD|TH)$/.test(block.tagName);
       const anfang = /^[\s„"»(]*/.exec(ab.text)[0].length;
       grammatik(ab.text).forEach((g) => {
         if (g.end === caretOff && g.regel === "ende") return;

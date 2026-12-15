@@ -58,7 +58,15 @@ window.KL = window.KL || {};
   };
 
   // ---------- Wortvergleich Original ↔ KI-Fassung ----------
-  const woerter = (t) => String(t || "").replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+  // Nur echte Wörter/Zahlen vergleichen (Tabellenstriche „|“, „---“ usw. zählen nicht)
+  const woerter = (t) => String(t || "").replace(/\s+/g, " ").trim().split(" ").filter((w) => /[\p{L}\d]/u.test(w));
+  // Text eines Blocks für KI und Vergleich: Tabellen als Markdown-Tabelle
+  KL.blockText = (b) => {
+    if (!b.tabelle) return (b.liste === "ol" ? b.nummer + ". " : b.liste === "ul" ? "- " : "") + b.text;
+    const z = b.tabelle.map((r) => "| " + r.map((c) => c.text.replace(/\|/g, "/")).join(" | ") + " |");
+    if (z.length) z.splice(1, 0, "|" + b.tabelle[0].map(() => " --- |").join(""));
+    return z.join("\n");
+  };
   KL.vergleich = function (original, ki) {
     const a = woerter(original), b = woerter(ki);
     const n = a.length, m = b.length;
@@ -112,7 +120,7 @@ window.KL = window.KL || {};
     const prozent = Math.min(100, Math.round(roh + (bonus && bonus.ok ? (C.BONUS_PROZENT || 0) : 0)));
     const stufe = (C.NOTEN || []).find(([ab]) => prozent >= ab) || [0, "–", ""];
     const note = { prozent, basis, aw: arbeitsweise.punkte, anteilAW: Math.round(anteilAW * 100), bonus: !!(bonus && bonus.ok), note: stufe[1], wort: stufe[2] };
-    const ki = R.ki && R.ki.text ? { ...R.ki, vergleich: artikel ? KL.vergleich(artikel.bloecke.map((b) => b.text).join("\n"), R.ki.text) : null } : null;
+    const ki = R.ki && R.ki.text ? { ...R.ki, vergleich: artikel ? KL.vergleich(artikel.bloecke.map(KL.blockText).join("\n"), R.ki.text) : null } : null;
     return {
       note, arbeitsweise, ki,
       fertig, gesamt, aufgaben, bonus, artikel, fehler, html: ziel ? ziel.inhalt : null,
@@ -155,7 +163,7 @@ window.KL = window.KL || {};
           ${d.bonus ? `<div class="sz-bonus ${d.bonus.ok ? "ok" : ""}">${d.bonus.ok ? "✔ " : "⭐ "}${d.bonus.text}</div>` : ""}</section>
         <section><h3>Dein Artikel</h3>${a ? `<div class="sz-werte">
           <div><b>${a.woerter}</b><span>Wörter</span></div>
-          <div><b>${a.meldungen.length}</b><span>Meldungen mit Zwischenüberschrift</span></div>
+          <div><b>${a.meldungen.length}</b><span>Abschnitte mit Zwischenüberschrift</span></div>
           <div><b>${a.saetze}</b><span>Sätze (ohne Hauptüberschrift)</span></div>
           <div class="${def.laenge && a.zeilen < def.laenge.zeilen ? "warn" : ""}"><b>${a.zeilen}</b><span>Zeilen${def.laenge ? ` (mindestens ${def.laenge.zeilen})` : ""}</span></div>
           <div class="${f && f.rs.length ? "warn" : ""}"><b>${f ? f.rs.length : "–"}</b><span>Rechtschreibfehler (rot)</span></div>

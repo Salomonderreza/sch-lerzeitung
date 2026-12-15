@@ -319,7 +319,7 @@
         if (a.teile) {
           const ok = a.teile.every(([id]) => erg[`${a.id}.${id}`]);
           if (ok) fertig++;
-          html += `<li data-id="${a.id}" class="${ok ? "ok" : ""}">${a.text}<ul>${a.teile.map(([id, t]) => `<li data-id="${a.id}.${id}" class="${erg[`${a.id}.${id}`] ? "ok" : ""}">${t}</li>`).join("")}</ul></li>`;
+          html += `<li data-id="${a.id}" class="${ok ? "ok" : ""}">${a.text}<ul>${a.teile.map(([id, t]) => `<li data-id="${a.id}.${id}" class="${erg[`${a.id}.${id}`] ? "ok" : ""}">${t}</li>`).join("")}</ul>${tipp(a, ok)}</li>`;
         } else {
           if (erg[a.id]) fertig++;
           html += `<li data-id="${a.id}" class="${erg[a.id] ? "ok" : ""}">${a.text}${tipp(a, erg[a.id])}</li>`;
@@ -574,7 +574,7 @@
     const kiStatus = kiEl.querySelector(".sz-ki-status");
     const kiText = kiEl.querySelector("[data-ki-text]");
     const kiRefl = kiEl.querySelector("[data-ki-reflexion]");
-    const artikelText = () => { const a = erg.artikel; return a ? a.bloecke.map((b) => b.text).join("\n\n") : ""; };
+    const artikelText = () => { const a = erg.artikel; return a ? a.bloecke.map(KL.blockText).join("\n\n") : ""; };
     const kopiere = async (text, wo) => {
       let ok = false;
       try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { ok = false; }
@@ -625,12 +625,33 @@
         if (b && b.fett) inner = `<b>${inner}</b>`;
         return `<p${b && b.ausrichtung && b.ausrichtung !== "left" ? ` style="text-align:${b.ausrichtung}"` : ""}>${inner}</p>`;
       };
-      return text.split(/\n+/).map((x) => x.trim()).filter(Boolean).map((z, i) => {
+      // Markdown der KI: Tabellen (| … |) und Listen (- / 1.) wieder als Tabelle/Liste
+      const zeilen = text.split(/\n+/).map((x) => x.trim()).filter(Boolean);
+      const out = [];
+      const ohne = (t) => t.replace(/\*\*/g, "");
+      for (let i = 0; i < zeilen.length; i++) {
+        const z = zeilen[i];
+        if (/^\|.*\|$/.test(z)) {
+          const rows = [];
+          while (i < zeilen.length && /^\|.*\|$/.test(zeilen[i])) { if (!/^\|[\s:|-]+\|$/.test(zeilen[i])) rows.push(zeilen[i].slice(1, -1).split("|").map((c) => c.trim())); i++; }
+          i--;
+          out.push(`<table><tbody>${rows.map((r, k) => `<tr>${r.map((c) => `<td>${k === 0 ? `<b>${esc(ohne(c))}</b>` : esc(ohne(c))}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
+          continue;
+        }
+        const li = /^([-*•]|\d+[.)])\s+(.*)$/.exec(z);
+        if (li) {
+          const ol = /\d/.test(li[1]), items = [];
+          while (i < zeilen.length) { const m = /^([-*•]|\d+[.)])\s+(.*)$/.exec(zeilen[i]); if (!m || /\d/.test(m[1]) !== ol) break; items.push(m[2]); i++; }
+          i--;
+          out.push(`<${ol ? "ol" : "ul"}>${items.map((t) => `<li>${esc(ohne(t))}</li>`).join("")}</${ol ? "ol" : "ul"}>`);
+          continue;
+        }
         const istKopf = z.split(/\s+/).length <= 12 && !/[.!?:,;]$/.test(z);
-        if (i === 0 && istKopf) return fmt(kopf, z.replace(/^#+\s*|\*\*/g, ""));
-        if (istKopf) return fmt(zw, z.replace(/^#+\s*|\*\*/g, ""));
-        return fmt(null, z.replace(/\*\*/g, ""));
-      }).join("");
+        if (out.length === 0 && istKopf) out.push(fmt(kopf, z.replace(/^#+\s*|\*\*/g, "")));
+        else if (istKopf) out.push(fmt(zw, z.replace(/^#+\s*|\*\*/g, "")));
+        else out.push(fmt(null, ohne(z)));
+      }
+      return out.join("");
     }
     function kiHerunterladen(snr) {
       const dn = KL.SITZUNGEN.find((x) => x.nr === snr), Rn = P.daten.sitzungen[snr];

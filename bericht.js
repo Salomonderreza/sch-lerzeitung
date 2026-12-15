@@ -91,7 +91,7 @@ KL.sitzungsbericht = async function ({ P, nr, def, R, sicherung, zwischen }) {
     zeile(`Die Datei „${def.datei}“ wurde nicht im Ordner „${def.ordner}“ gespeichert.`, { color: ROT });
   } else {
     const a = d.artikel;
-    zeile(`${a.woerter} Wörter · ${a.zeilen} Zeilen${def.laenge ? ` (mindestens ${def.laenge.zeilen})` : ""} · ${a.meldungen.length} Meldungen mit Zwischenüberschrift · ${a.saetze} Sätze · ${d.korrigiert} Korrekturen über Vorschläge`, { size: 9, color: GRAU });
+    zeile(`${a.woerter} Wörter · ${a.zeilen} Zeilen${def.laenge ? ` (mindestens ${def.laenge.zeilen})` : ""} · ${a.meldungen.length} Abschnitte mit Zwischenüberschrift · ${a.saetze} Sätze · ${d.korrigiert} Korrekturen über Vorschläge`, { size: 9, color: GRAU });
     if (d.fehler && d.fehler.rs.length) zeile(`Noch falsch geschrieben: ${d.fehler.rs.join(", ")}`, { size: 9, color: ROT });
     if (d.fehler && d.fehler.gr.length) zeile(`Grammatik-Hinweise: ${[...new Set(d.fehler.gr)].join(" · ")}`, { size: 9, color: ROT });
     if (d.woerterbuch.length || d.ignoriert.length) zeile(`Ins Wörterbuch aufgenommen: ${d.woerterbuch.join(", ") || "–"} · Ignoriert: ${d.ignoriert.join(", ") || "–"}`, { size: 9, color: GRAU });
@@ -101,6 +101,23 @@ KL.sitzungsbericht = async function ({ P, nr, def, R, sicherung, zwischen }) {
     doc.line(L, y, Rr, y, { width: 0.5 });
     y += 10;
     a.bloecke.forEach((b) => {
+      if (b.tabelle) { // Tabelle mit Gitterlinien
+        const sp = Math.max(1, ...b.tabelle.map((z) => z.length));
+        const bx = L + 10, bw = W - 20, cw = bw / sp;
+        y += 3;
+        b.tabelle.forEach((z) => {
+          const inhalt = z.map((c) => doc.wrap(c.text || " ", cw - 8, c.fett ? "B" : "R", 9));
+          const h = Math.max(1, ...inhalt.map((l) => l.length)) * 12 + 6;
+          platz(h);
+          doc.line(bx, y, bx + bw, y, { width: 0.5 });
+          for (let i = 0; i <= sp; i++) doc.line(bx + i * cw, y, bx + i * cw, y + h, { width: 0.5 });
+          inhalt.forEach((l, i) => l.forEach((ln, k) => doc.text(bx + i * cw + 4, y + 12 + k * 12, ln, { font: z[i].fett ? "B" : "R", size: 9 })));
+          y += h;
+          doc.line(bx, y, bx + bw, y, { width: 0.5 });
+        });
+        y += 8;
+        return;
+      }
       const size = Math.max(9, Math.min(17, b.pt * 0.9));
       const font = b.fett ? "B" : "R";
       y += b.fett ? 4 : 0;

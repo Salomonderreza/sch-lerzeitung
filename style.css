@@ -719,3 +719,13 @@ a.kl-btn { text-decoration: none; display: inline-flex; align-items: center; }
 .sz-nav-item small { margin-left: auto; color: #6b737b; font-size: 12px; }
 .sz-nav-nr { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #e3e8ec; font-size: 12px; font-weight: 700; flex: none; }
 .sz-nav-sep { height: 1px; background: #e3e8ec; margin: 4px 0; }
+/* Tabellen in Word */
+.wr-editor table { border-collapse: collapse; width: 100%; margin: 2px 0 10px; table-layout: fixed; }
+.wr-editor td, .wr-editor th { border: 1px solid #8c8c8c; padding: 2px 6px; vertical-align: top; min-width: 30px; word-wrap: break-word; }
+.wr-editor td p, .wr-editor th p { margin: 0; }
+.wr-tabwahl { position: relative; }
+.wr-raster { position: absolute; left: 0; top: 100%; z-index: 50; background: #fff; border: 1px solid #c8c8c8; box-shadow: 0 6px 18px rgba(0,0,0,.18); padding: 6px 8px 8px; border-radius: 4px; }
+.wr-raster-titel { font-size: 12px; color: #333; margin-bottom: 5px; white-space: nowrap; }
+.wr-raster-gitter { display: grid; grid-template-columns: repeat(10, 16px); gap: 2px; }
+.wr-raster-gitter span { width: 16px; height: 16px; border: 1px solid #b9b9b9; background: #fff; box-sizing: border-box; cursor: pointer; }
+.wr-raster-gitter span.an { background: #fbe3c4; border-color: #e1a04a; }

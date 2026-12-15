@@ -81,7 +81,8 @@ KL.word = (() => {
             ${gruppe("Formatvorlagen", `<div class="wd-row">${fake("Standard", "Kein Leerraum", "Überschrift 1")}</div>`)}
           </div>
           <div class="wd-panel" data-panel="pruefen" hidden>${gruppe("Dokumentprüfung", btn("rsgr", "<span class=\"wr-abc\">abc✓</span><span>Rechtschreibung<br>und Grammatik</span>", "Rechtschreibung und Grammatik prüfen (F7)", "big"))}${gruppe("Kommentare", fake("Neuer Kommentar"))}</div>
-          ${["einfuegen", "layout", "ansicht"].map((p) => `<div class="wd-panel" data-panel="${p}" hidden>${gruppe("In dieser Sitzung nicht benötigt", fake({ einfuegen: "Tabelle", layout: "Seitenränder", pruefen: "Rechtschreibung", ansicht: "Lesemodus" }[p], { einfuegen: "Bilder", layout: "Ausrichtung", pruefen: "Kommentar", ansicht: "Zoom" }[p]))}</div>`).join("")}
+          <div class="wd-panel" data-panel="einfuegen" hidden>${gruppe("Tabellen", `<div class="wr-tabwahl">${btn("tabelle", "▦<span>Tabelle ▾</span>", "Tabelle einfügen", "big")}<div class="wr-raster" hidden><div class="wr-raster-titel">Tabelle einfügen</div><div class="wr-raster-gitter">${Array.from({ length: 8 * 10 }, (_, i) => `<span data-z="${Math.floor(i / 10) + 1}" data-s="${(i % 10) + 1}"></span>`).join("")}</div></div></div>`)}${gruppe("Illustrationen", fake("Bilder", "Formen"))}</div>
+          ${["layout", "ansicht"].map((p) => `<div class="wd-panel" data-panel="${p}" hidden>${gruppe("In dieser Sitzung nicht benötigt", fake({ einfuegen: "Tabelle", layout: "Seitenränder", pruefen: "Rechtschreibung", ansicht: "Lesemodus" }[p], { einfuegen: "Bilder", layout: "Ausrichtung", pruefen: "Kommentar", ansicht: "Zoom" }[p]))}</div>`).join("")}
         </div>
         <div class="wd-pagewrap"><div class="wd-page"><div class="wr-editor" contenteditable="true" spellcheck="false"></div></div></div>
         <div class="wd-status"><span class="wr-status">Seite 1 von 1</span><span class="wr-pstatus" title="Rechtschreibung und Grammatik"></span><span>Deutsch (Deutschland)</span></div>
@@ -137,6 +138,56 @@ KL.word = (() => {
       r.setEnd(prev, prev.childNodes.length);
       s.removeAllRanges(); s.addRange(r);
     }
+    // ---------- Tabellen ----------
+    const zelleBei = () => { const s = window.getSelection(); if (!s.rangeCount || !ed.contains(s.anchorNode)) return null; const n = s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement; const c = n && n.closest("td, th"); return c && ed.contains(c) ? c : null; };
+    function zelleWaehlen(c) {
+      const r = document.createRange(); r.selectNodeContents(c);
+      if (!c.textContent.trim()) r.collapse(true);
+      const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+    }
+    function zelleWechseln(richtung) {
+      const c = zelleBei(); if (!c) return;
+      const tab = c.closest("table");
+      const zellen = [...tab.querySelectorAll("td, th")];
+      let i = zellen.indexOf(c) + richtung;
+      if (i >= zellen.length) { // Tab in der letzten Zelle: neue Zeile wie in Word
+        const tr = c.parentElement, neu = tr.cloneNode(false);
+        [...tr.children].forEach(() => { const td = document.createElement("td"); td.innerHTML = "<br>"; neu.appendChild(td); });
+        tr.after(neu); geaendert(); T.zaehle("tabelleZeile");
+        zelleWaehlen(neu.firstChild); return;
+      }
+      if (i < 0) i = 0;
+      zelleWaehlen(zellen[i]);
+    }
+    function tabelleEinfuegen(zeilen, spalten) {
+      ed.focus();
+      const s = window.getSelection();
+      if (gemerkt && (!s.rangeCount || !ed.contains(s.anchorNode))) { s.removeAllRanges(); s.addRange(gemerkt); }
+      let blk = s.rangeCount ? s.anchorNode : null;
+      while (blk && blk.parentNode !== ed) blk = blk.parentNode;
+      const t = document.createElement("table");
+      t.innerHTML = "<tbody>" + Array.from({ length: zeilen }, () => "<tr>" + "<td><br></td>".repeat(spalten) + "</tr>").join("") + "</tbody>";
+      if (!blk || blk === ed) ed.appendChild(t);
+      else if (blk.nodeType === 1 && blk.tagName === "P" && !blk.textContent.trim()) blk.replaceWith(t);
+      else blk.after(t);
+      if (!t.nextElementSibling || t.nextElementSibling.tagName === "TABLE") { const p = document.createElement("p"); p.innerHTML = "<br>"; t.after(p); }
+      if (!t.previousElementSibling) { const p = document.createElement("p"); p.innerHTML = "<br>"; t.before(p); }
+      zelleWaehlen(t.querySelector("td"));
+      T.ereignis("tabelle:eingefuegt"); T.zaehle("tabelle");
+      geaendert();
+    }
+    function tabellenAktion(a, c) {
+      const tab = c.closest("table"), tr = c.parentElement, idx = [...tr.children].indexOf(c);
+      const zeilen = [...tab.querySelectorAll("tr")];
+      if (a === "zeile-unter") { const neu = tr.cloneNode(false); [...tr.children].forEach(() => { const td = document.createElement("td"); td.innerHTML = "<br>"; neu.appendChild(td); }); tr.after(neu); zelleWaehlen(neu.children[idx] || neu.firstChild); }
+      if (a === "zeile-ueber") { const neu = tr.cloneNode(false); [...tr.children].forEach(() => { const td = document.createElement("td"); td.innerHTML = "<br>"; neu.appendChild(td); }); tr.before(neu); zelleWaehlen(neu.children[idx] || neu.firstChild); }
+      if (a === "spalte-rechts") zeilen.forEach((z) => { const ref = z.children[idx]; const td = document.createElement(ref && ref.tagName === "TH" ? "th" : "td"); td.innerHTML = "<br>"; if (ref) ref.after(td); else z.appendChild(td); });
+      if (a === "zeile-weg") { if (zeilen.length <= 1) { a = "tabelle-weg"; } else { const nach = tr.nextElementSibling || tr.previousElementSibling; tr.remove(); zelleWaehlen(nach.children[Math.min(idx, nach.children.length - 1)]); } }
+      if (a === "spalte-weg") { if (tr.children.length <= 1) a = "tabelle-weg"; else zeilen.forEach((z) => { if (z.children[idx]) z.children[idx].remove(); }); }
+      if (a === "tabelle-weg") { const p = document.createElement("p"); p.innerHTML = "<br>"; tab.replaceWith(p); const r = document.createRange(); r.setStart(p, 0); r.collapse(true); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); }
+      T.ereignis("tabelle:" + a);
+      geaendert();
+    }
     function autoListe() {
       const s = window.getSelection();
       if (!s.rangeCount || !s.isCollapsed || !ed.contains(s.anchorNode)) return false;
@@ -172,8 +223,8 @@ KL.word = (() => {
       });
       // Hüllen auflösen: <div>/<p>, die selbst Absätze oder Listen enthalten
       // (Chrome legt z. B. beim Nummerieren <p><ol>…</ol></p> an)
-      const BLOCK = /^(P|DIV|OL|UL|H1|H2|H3)$/;
-      const huellen = [...ed.querySelectorAll("div, p")].filter((d) => [...d.children].some((k) => BLOCK.test(k.tagName)));
+      const BLOCK = /^(P|DIV|OL|UL|H1|H2|H3|TABLE)$/;
+      const huellen = [...ed.querySelectorAll("div, p")].filter((d) => !d.closest("td, th") && [...d.children].some((k) => BLOCK.test(k.tagName)));
       if (huellen.length) {
         const s = window.getSelection();
         const merk = s.rangeCount && ed.contains(s.anchorNode) ? [s.anchorNode, s.anchorOffset, s.focusNode, s.focusOffset] : null;
@@ -463,6 +514,8 @@ KL.word = (() => {
       serieReset();
 
       if (NAV.has(k) && e.shiftKey) { shiftMarkiert = true; return; }
+      if (k === "Tab" && zelleBei()) { e.preventDefault(); zelleWechseln(e.shiftKey ? -1 : 1); return; }
+      if (k === "Enter" && zelleBei() && !mod) { e.preventDefault(); document.execCommand("insertLineBreak"); return; }
       if (k === "Tab") { e.preventDefault(); document.execCommand("insertText", false, "\t"); return; }
       // AutoFormat wie in Word: „1.“ bzw. „-“ am Absatzanfang + Leertaste → Liste
       if (k === " " && !mod && autoListe()) { e.preventDefault(); T.tippen(1); return; }
@@ -713,20 +766,21 @@ KL.word = (() => {
     ed.addEventListener("contextmenu", (e) => {
       pruefen();
       const pos = punktUnterMaus(e);
-      if (!pos) return;
+      if (!pos) { e.preventDefault(); zeigeBearbeiten(e.clientX, e.clientY, e.target.closest && e.target.closest("td, th")); return; }
       const b = befundListe.find((x) => { try { return x.range.comparePoint(pos.node, pos.off) === 0; } catch (err) { return false; } });
       e.preventDefault();
-      if (!b) { zeigeBearbeiten(e.clientX, e.clientY); return; }
+      if (!b) { zeigeBearbeiten(e.clientX, e.clientY, e.target.closest && e.target.closest("td, th")); return; }
       T.ereignis("korrekturmenue");
       zeigeKorrektur(b, e.clientX, e.clientY);
     });
     // Rechtsklick ohne Fehler: Ausschneiden / Kopieren / Einfügen wie in Word.
     // Zählt wie das Menüband (mit der Maus statt Tastenkombination).
-    function zeigeBearbeiten(x, y) {
+    function zeigeBearbeiten(x, y, zelle) {
       const hatAuswahl = !!markierung();
       ctxBox.innerHTML = `<button type="button" data-k="ausschneiden" ${hatAuswahl ? "" : "disabled"}>✂️ Ausschneiden <span class="wr-ctx-kurz">Strg+X</span></button>`
         + `<button type="button" data-k="kopieren" ${hatAuswahl ? "" : "disabled"}>⧉ Kopieren <span class="wr-ctx-kurz">Strg+C</span></button>`
-        + `<button type="button" data-k="einfuegen" ${KL.zwischenablage ? "" : "disabled"}>📋 Einfügen <span class="wr-ctx-kurz">Strg+V</span></button>`;
+        + `<button type="button" data-k="einfuegen" ${KL.zwischenablage ? "" : "disabled"}>📋 Einfügen <span class="wr-ctx-kurz">Strg+V</span></button>`
+        + (zelle && ed.contains(zelle) ? `<div class="wr-ctx-sep"></div><button type="button" data-t="zeile-ueber">Zeile oberhalb einfügen</button><button type="button" data-t="zeile-unter">Zeile unterhalb einfügen</button><button type="button" data-t="spalte-rechts">Spalte rechts einfügen</button><button type="button" data-t="zeile-weg">Zeile löschen</button><button type="button" data-t="spalte-weg">Spalte löschen</button><button type="button" data-t="tabelle-weg">Tabelle löschen</button>` : "");
       ctxBox.hidden = false;
       const w = wr.getBoundingClientRect();
       ctxBox.style.left = Math.max(4, Math.min(x - w.left, w.width - ctxBox.offsetWidth - 6)) + "px";
@@ -735,6 +789,7 @@ KL.word = (() => {
         const k = ev.target.closest("button");
         if (!k || k.disabled) return;
         ctxBox.hidden = true;
+        if (k.dataset.t) { tabellenAktion(k.dataset.t, zelle); ed.focus(); return; }
         const c = k.dataset.k;
         if (nm) { nmBox.classList.remove("wackel"); void nmBox.offsetWidth; nmBox.classList.add("wackel"); return; }
         T.band("ktx-" + c);
@@ -792,6 +847,7 @@ KL.word = (() => {
         case "kleiner": stufe(-1); break;
         case "links": exec("justifyLeft"); break;
         case "zentriert": exec("justifyCenter"); break;
+        case "tabelle": raster.hidden = !raster.hidden; rasterTitel.textContent = "Tabelle einfügen"; raster.querySelectorAll(".an").forEach((x) => x.classList.remove("an")); break;
         case "nummerierung": exec("insertOrderedList"); break;
         case "aufzaehlung": exec("insertUnorderedList"); break;
         case "rechts": exec("justifyRight"); break;
@@ -819,6 +875,20 @@ KL.word = (() => {
       if (bandSerie >= KL.CONFIG.BAND_ZWISCHENABLAGE && !nm) nachmachen("band");
       merkeSelektion();
     });
+    const raster = wr.querySelector(".wr-raster");
+    const rasterTitel = wr.querySelector(".wr-raster-titel");
+    raster.addEventListener("mouseover", (e) => {
+      const z = e.target.closest("[data-z]"); if (!z) return;
+      const zz = +z.dataset.z, ss = +z.dataset.s;
+      raster.querySelectorAll("[data-z]").forEach((x) => x.classList.toggle("an", +x.dataset.z <= zz && +x.dataset.s <= ss));
+      rasterTitel.textContent = `Tabelle ${ss} × ${zz}`;
+    });
+    raster.addEventListener("click", (e) => {
+      const z = e.target.closest("[data-z]"); if (!z) return;
+      raster.hidden = true;
+      tabelleEinfuegen(+z.dataset.z, +z.dataset.s);
+    });
+    document.addEventListener("mousedown", (e) => { if (!raster.hidden && !e.target.closest(".wr-tabwahl")) raster.hidden = true; });
     groesseSel.addEventListener("change", () => {
       auswahlZurueck();
       T.band("schriftgrad");

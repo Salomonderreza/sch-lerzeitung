@@ -72,7 +72,7 @@ window.KL = window.KL || {};
     }
     return "left";
   }
-  function absatzXml(b) {
+  function absatzXml(b, inZelle) {
     const runs = [];
     const lauf = (n) => {
       if (n.nodeType === 3) {
@@ -95,6 +95,7 @@ window.KL = window.KL || {};
       runs.unshift(`<w:r><w:t xml:space="preserve">${ol ? nr + "." : "•"}</w:t></w:r><w:r><w:tab/></w:r>`);
       ind = '<w:tabs><w:tab w:val="left" w:pos="720"/></w:tabs><w:spacing w:after="60"/><w:ind w:left="720" w:hanging="360"/>';
     }
+    if (inZelle && !ind) ind = '<w:spacing w:after="0"/>';
     const ppr = `${ind}${a ? `<w:jc w:val="${a}"/>` : ""}`;
     return `<w:p>${ppr ? `<w:pPr>${ppr}</w:pPr>` : ""}${runs.join("")}</w:p>`;
   }
@@ -106,7 +107,9 @@ window.KL = window.KL || {};
         lose = null;
         if (n.querySelector(":scope > p, :scope > div, :scope > h1, :scope > h2, :scope > h3")) out.push(...bloecke(n));
         else out.push(n);
-      } else if (n.nodeType === 1 && /^(UL|OL|TABLE|TBODY|TR|TD)$/.test(n.tagName)) {
+      } else if (n.nodeType === 1 && n.tagName === "TABLE") {
+        lose = null; out.push(n);
+      } else if (n.nodeType === 1 && /^(UL|OL|TBODY|TR|TD)$/.test(n.tagName)) {
         lose = null; out.push(...bloecke(n));
       } else {
         if (n.nodeType === 3 && !n.data.trim() && /^(UL|OL|TABLE|TBODY|TR)$/.test(box.tagName)) return;
@@ -123,7 +126,19 @@ window.KL = window.KL || {};
   KL.docx = function (html, titel) {
     const box = document.createElement("div");
     box.innerHTML = html || "";
-    const absaetze = bloecke(box).map(absatzXml).join("") || "<w:p/>";
+    // Tabelle: Rahmen, gleich breite Spalten, Zelleninhalt wie Absätze
+    const tabelleXml = (t) => {
+      const zeilen = [...t.querySelectorAll("tr")].filter((tr) => tr.closest("table") === t);
+      const spalten = Math.max(1, ...zeilen.map((z) => z.children.length));
+      const breite = Math.floor(9072 / spalten);
+      const rand = ["top", "left", "bottom", "right", "insideH", "insideV"].map((k) => `<w:${k} w:val="single" w:sz="4" w:space="0" w:color="808080"/>`).join("");
+      return `<w:tbl><w:tblPr><w:tblW w:w="${breite * spalten}" w:type="dxa"/><w:tblBorders>${rand}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${`<w:gridCol w:w="${breite}"/>`.repeat(spalten)}</w:tblGrid>`
+        + zeilen.map((z) => `<w:tr>${[...z.children].map((c) => {
+          const innen = bloecke(c).map((el) => absatzXml(el, true)).join("") || "<w:p/>";
+          return `<w:tc><w:tcPr><w:tcW w:w="${breite}" w:type="dxa"/></w:tcPr>${innen}</w:tc>`;
+        }).join("")}</w:tr>`).join("") + "</w:tbl><w:p/>";
+    };
+    const absaetze = bloecke(box).map((el) => (el.tagName === "TABLE" ? tabelleXml(el) : absatzXml(el))).join("") || "<w:p/>";
     const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
     const R = 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
     const jetzt = new Date().toISOString().replace(/\.\d+Z$/, "Z");

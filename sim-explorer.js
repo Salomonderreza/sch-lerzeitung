@@ -903,7 +903,7 @@ KL.sims.explorer = (() => {
       const th = e.target.closest("th[data-sort]");
       if (th) {
         const k = th.dataset.sort;
-        if (S.sort.key === k) S.sort.dir *= -1; else { S.sort.key = k; S.sort.dir = 1; }
+        if (S.sort.key === k) S.sort.dir *= -1; else { S.sort.key = k; S.sort.dir = k === "datum" ? -1 : 1; } // wie Windows: neueste zuerst
         log("sortieren", { ...S.sort });
         save();
         renderMain();
