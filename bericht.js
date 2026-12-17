@@ -37,17 +37,25 @@ KL.sitzungsbericht = async function ({ P, nr, def, R, sicherung, zwischen }) {
   const ende = R.beendet || Date.now();
 
   // ---------- Kopf ----------
-  doc.text(L, y, zwischen ? "PROJEKT SCHÜLERZEITUNG · ZWISCHENSTAND (Sitzung noch nicht beendet)" : "PROJEKT SCHÜLERZEITUNG · SITZUNGSBERICHT", { font: "B", size: 9, color: zwischen ? ROT : PETROL });
+  const KLS = !!def.klausur;
+  const sitzName = KLS ? "Klausur" : `Sitzung ${nr}`;
+  doc.text(L, y, KLS ? "PROJEKT SCHÜLERZEITUNG · KLAUSUR" : zwischen ? "PROJEKT SCHÜLERZEITUNG · ZWISCHENSTAND (Sitzung noch nicht beendet)" : "PROJEKT SCHÜLERZEITUNG · SITZUNGSBERICHT", { font: "B", size: 9, color: zwischen ? ROT : PETROL });
   y += 22;
-  doc.wrap(`Sitzung ${nr}: ${def.thema}`, W, "B", 16).forEach((ln) => { doc.text(L, y, ln, { font: "B", size: 16 }); y += 20; });
+  doc.wrap(`${sitzName}: ${def.thema}`, W, "B", 16).forEach((ln) => { doc.text(L, y, ln, { font: "B", size: 16 }); y += 20; });
   doc.text(L, y, `${def.textsorte} · Ordner „${def.ordner}“ · Datei „${def.datei}“`, { size: 10.5, color: GRAU });
   y += 12;
   doc.line(L, y, Rr, y, { width: 1.2, color: PETROL });
   y += 20;
   kv("Name", P.name);
   kv("Klasse / Kurs", P.klasse);
-  kv("Datum", `${U.fmtDatum(R.start)} (${zwischen ? "Zwischenstand von" : "Sitzung beendet"} ${U.fmtZeit(ende)} Uhr)`);
-  kv("Arbeitszeit", `${d.aktivMin} ${d.aktivMin === 1 ? "Minute" : "Minuten"} aktiv in der App`);
+  if (KLS) {
+    const abg = R.abgegeben || ende;
+    kv("Datum", `${U.fmtDatum(R.klausurStart || R.start)} · Beginn ${U.fmtZeit(R.klausurStart || R.start)} Uhr · Abgabe ${U.fmtZeit(abg)} Uhr${R.zeitAbgelaufen ? " (automatisch nach Ablauf der Zeit)" : ""}`);
+    kv("Bearbeitungszeit", `${Math.round((abg - (R.klausurStart || R.start)) / 60000)} von ${KL.KLAUSUR.minuten} Minuten`);
+  } else {
+    kv("Datum", `${U.fmtDatum(R.start)} (${zwischen ? "Zwischenstand von" : "Sitzung beendet"} ${U.fmtZeit(ende)} Uhr)`);
+    kv("Arbeitszeit", `${d.aktivMin} ${d.aktivMin === 1 ? "Minute" : "Minuten"} aktiv in der App`);
+  }
   y += 6;
   // Note
   const formel = doc.wrap(KL.noteFormel(d), W - 76, "R", 9);
@@ -131,8 +139,13 @@ KL.sitzungsbericht = async function ({ P, nr, def, R, sicherung, zwischen }) {
   }
 
   // ---------- KI-Fassung ----------
-  titel("KI-Fassung und Vergleich");
-  if (!d.ki) zeile("Noch keine KI-Fassung eingefügt.", { color: zwischen ? GRAU : ROT });
+  titel(KLS ? `KI-Nutzung: ${d.kiBew.punkte} von 100 Punkten` : "KI-Fassung und Vergleich");
+  if (KLS) {
+    d.kiBew.teile.forEach((t) => zeile(`${t.gut ? "+" : "–"} ${t.name}: ${t.punkte} Punkte – ${t.text}`, { size: 9.5, color: t.gut ? SCHWARZ : ROT }));
+    y += 2;
+    zeile("Prompt: " + ((d.ki && d.ki.prompt) || "– (fehlt)"), { size: 9.5, color: d.ki && d.ki.prompt ? SCHWARZ : ROT });
+  }
+  if (!d.ki || !d.ki.text) zeile("Noch keine KI-Fassung eingefügt.", { color: zwischen ? GRAU : ROT });
   else if (!d.ki.vergleich) zeile("KI-Fassung vorhanden, aber der Artikel fehlt zum Vergleich.", { color: ROT });
   else {
     const v = d.ki.vergleich;
@@ -223,11 +236,11 @@ KL.sitzungsbericht = async function ({ P, nr, def, R, sicherung, zwischen }) {
   doc.pages.forEach((page, i) => {
     doc.cur = page;
     doc.line(L, KL.PDF.PAGE_H - 40, Rr, KL.PDF.PAGE_H - 40, { width: 0.5 });
-    doc.text(L, KL.PDF.PAGE_H - 28, `${P.name} · ${P.klasse} · Sitzung ${nr} · ${U.fmtDatum(ende)}`, { size: 8, color: GRAU });
+    doc.text(L, KL.PDF.PAGE_H - 28, `${P.name} · ${P.klasse} · ${sitzName} · ${U.fmtDatum(ende)}`, { size: 8, color: GRAU });
     const s = `Seite ${i + 1} von ${n}`;
     doc.text(Rr - doc.width(s, "R", 8), KL.PDF.PAGE_H - 28, s, { size: 8, color: GRAU });
   });
-  doc.info = { Title: `${zwischen ? "Zwischenstand" : "Sitzungsbericht"} ${nr} – ${P.name}`, Author: P.name, Subject: `Schülerzeitung – Sitzung ${nr}: ${def.thema}`, CreationDate: "D:" + new Date(ende).toISOString().replace(/[-:T]/g, "").slice(0, 14) };
+  doc.info = { Title: KLS ? `Klausur – ${P.name}` : `${zwischen ? "Zwischenstand" : "Sitzungsbericht"} ${nr} – ${P.name}`, Author: P.name, Subject: `Schülerzeitung – Sitzung ${nr}: ${def.thema}`, CreationDate: "D:" + new Date(ende).toISOString().replace(/[-:T]/g, "").slice(0, 14) };
   doc.anhang = sicherung;
   return doc.output();
 };

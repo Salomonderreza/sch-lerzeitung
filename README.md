@@ -81,3 +81,14 @@ Ein Lehrkraft-Bereich ist nicht nötig. Die eingebettete Sicherung ist signiert:
 
 ## Dateien (alle flach im Repository)
 `index.html`, `style.css`, `config.js`, `util.js`, `pdf.js`, `hunspell.js`, `woerterbuch-de.js`, `rechtschreibung.js`, `sim-explorer.js`, `sim-dialoge.js`, `sitzungen.js`, `word.js`, `desktop.js`, `auswertung.js`, `bericht.js`, `docx.js`, `app.js`, `LIZENZEN.md`
+
+## Klausur „Meine Lieblingsapps“ (klausur.html)
+
+Eigene Adresse: **`klausur.html`** (wird in der App nirgends verlinkt). Dieselbe Windows- und Word-Umgebung, geprüft werden die Inhalte der Module 1–3.
+
+- **Start:** Profil anlegen, dann **Code der Lehrkraft** (`LEHRER_CODE` aus `config.js`). Ein Versuch pro Profil; nach der Abgabe sehen die SuS nur noch ihr Ergebnis.
+- **90 Minuten Countdown** (Uhrzeit, nicht Aktivzeit). Er läuft beim Neuladen weiter; Hinweise bei 20, 10, 5 und 1 Minute; nach Ablauf wird automatisch abgegeben. Nur gespeicherte Dateien zählen.
+- **Teil 1 (19 Aufgaben):** Klausurauftrag im Posteingang lesen · Ordner *Lieblingsapps › Recherche* · *App-Check.docx* mit der Suche finden und kopieren (Original bleibt) · *notizen_apps.docx* verschieben und in *App_Ideen.docx* umbenennen · *gewinnspiel_alt.docx* löschen · Artikel mit Hauptüberschrift, Einleitung, nummerierter Top-5-Liste (App-Name fett, Art kursiv), drei Abschnitten mit fett+unterstrichener Zwischenüberschrift, Aufzählung (≥ 4 Punkte), 30 Zeilen, Speichern, 3× Strg+S, Korrektur, Sicherungskopie im Archiv, alle Fenster schließen. Häkchen sind sichtbar, **Hinweise nicht**. Es gibt **kein erzwungenes Nachmachen** – umständliche Wege werden nur gezählt (je −25 im Teil „Umständliche Wege“ der Arbeitsweise).
+- **Teil 2 (KI):** eigener Prompt (Einfügen gesperrt) → „Prompt und Artikel kopieren“ → KI-Fassung einfügen → Vergleich → Reflexion (Einfügen gesperrt) → Abgabe. Bewertung der KI-Nutzung (0–100): **Prompt 35** (Ziel, Grenze wie „Inhalt behalten/nichts erfinden“, konkrete Angaben) · **KI-Fassung 35** (bis 40 % verändert = volle Punkte, bis 60 % halbe, darüber 0) · **Reflexion 30** (zwei Sätze, nennt konkret geänderte Wörter, nimmt Stellung).
+- **Note:** 60 % Aufgaben + 25 % Arbeitsweise + 15 % KI-Nutzung; Notenschlüssel aus `config.js` (50 % = 4). PDF „Klausur_Lieblingsapps_Name.pdf“ mit Beginn/Abgabe, Note, Aufgaben, Artikel, KI-Bewertung mit Prompt, Arbeitsweise und Schreibprotokoll.
+- Die Klausur speichert getrennt von den Modulen (eigener Speicherschlüssel).

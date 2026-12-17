@@ -31,6 +31,7 @@ KL.pruefung = (() => {
   const ZUSATZ = new Set(("Like Likes liken likt gelikt geliked Mio Mrd Follower Followern Followerin Followerinnen Post Posts posten postet gepostet Reel Reels Story Storys Stories " +
     "Influencer Influencern Influencerin Influencerinnen YouTuber YouTubern YouTuberin YouTuberinnen Streamer Streamern Streamerin Streamerinnen streamen streamt gestreamt Stream Streams Livestream Livestreams " +
     "Hashtag Hashtags Clip Clips Content Creator Creatorin Creatorinnen Vlog Vlogs Vlogger Vloggerin Podcast Podcasts Emoji Emojis Shorts Selfie Selfies Abo Abos Rabattcode Rabattcodes Feed Feeds Account Accounts Kanälen Challenge Challenges Tutorial Tutorials Comedy Gaming Gamer Gamerin Let's " +
+    "App Apps Lieblingsapp Lieblingsapps Handy Handys Smartphone Smartphones Tablet Tablets Download Downloads downloaden Update Updates Abonnement In-App-Käufe " +
     "YouTube TikTok Instagram Twitch Snapchat WhatsApp Facebook Pinterest Spotify Netflix Threads Discord").split(" "));
   function richtig(w) {
     if (!hs) return true;

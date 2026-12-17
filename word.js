@@ -394,6 +394,8 @@ KL.word = (() => {
       band: { titel: "Das geht schneller!", text: "Kopieren und Einfügen geht mit der Tastatur viel schneller. Mach es nach: Text markieren und <b>Strg+C</b>, dann <b>Strg+V</b> (bzw. <b>Strg+X</b> zum Ausschneiden)." },
     };
     function nachmachen(regel) {
+      // Klausur: kein Nachmachen – der umständliche Weg wird nur gezählt
+      if (KL.KLAUSUR) { T.nachmachen(regel); bandSerie = 0; return; }
       nm = { regel };
       T.nachmachen(regel);
       nmBox.hidden = false;
@@ -501,6 +503,7 @@ KL.word = (() => {
         if (serieTaste !== k) { serieReset(); serieTaste = k; serieSnap = { html: ed.innerHTML, off: offsetVon(ed, sel.anchorNode, sel.anchorOffset) }; }
         serie++;
         T.loeschen(1);
+        if (serie >= KL.CONFIG.RUECKTASTE_SERIE && KL.KLAUSUR) { T.zaehle("rueckSerien"); serieReset(); nachmachen("rueck"); return; }
         if (serie >= KL.CONFIG.RUECKTASTE_SERIE) {
           e.preventDefault();
           ed.innerHTML = serieSnap.html;

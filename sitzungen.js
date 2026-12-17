@@ -814,6 +814,111 @@ window.KL = window.KL || {};
         pruef: (P) => { const a = gespeichert(P, `${RECHERCHE4}/Werbung_Check.docx`); return !!a && a.tabellen.some((t) => t.tabelle.length >= 6 && t.tabelle[0].length >= 3 && t.tabelle.slice(1).filter((z) => z[0] && z[0].text).length >= 5); } },
     },
   ];
+
+  // =====================================================================
+  // KLAUSUR „Meine Lieblingsapps“ (klausur.html) – prüft Module 1–3
+  // =====================================================================
+  const ZIELK = `${BASIS}/Lieblingsapps/Lieblingsapps.docx`;
+  const RECHERCHEK = `${BASIS}/Lieblingsapps/Recherche`;
+  const MIN_ZEILENK = 30;
+  const VERSTECKK = "Dokumente/Schule/Medienkunde/Projektwoche";
+  const APPCHECK_MARKE = "App-Check: So stellst du eine App vor";
+  const IDEEN_MARKE = "Ideensammlung Lieblingsapps";
+  const AUFTRAGK = `<p><b><span style="font-size: 14pt;">Klausur: Meine Lieblingsapps</span></b></p><p>Liebe Redaktion,</p><p>für die nächste Ausgabe stellt ihr eure <b>Lieblingsapps</b> vor. Beginnt mit einer Einleitung: Wie nutzt ihr euer Handy? Danach kommt eure <b>Rangliste der fünf Lieblingsapps</b> – bei jeder App steht ihr Name und, wofür man sie nutzt.</p><p>Die <b>drei wichtigsten Apps</b> stellt ihr danach in eigenen Abschnitten genauer vor: Was kann die App? Was kostet sie? Gibt es Werbung? Was gefällt euch, was nicht? Zum Schluss sammelt ihr, <b>worauf ihr bei einer App achtet</b>.</p><p>Ordner: <b>Lieblingsapps</b> mit Unterordner <b>Recherche</b>. Im Ordner Dokumente liegt irgendwo der <b>App-Check</b> aus der Projektwoche – er hilft euch beim Schreiben. Die <b>notizen_apps.docx</b> hier im Posteingang gehört in euren Recherche-Ordner, die alte Datei <b>gewinnspiel_alt.docx</b> wird gelöscht. Am Ende liegt eine Sicherungskopie im Archiv der Redaktion.</p><p>Viel Erfolg!<br>eure Chefredaktion</p>`;
+  const APPCHECK_HTML = `<p><b><span style="font-size: 14pt;">${APPCHECK_MARKE}</span></b></p><p>Name und Hersteller · Wofür nutzt man die App? · Was kostet sie (kostenlos, Abo, In-App-Käufe)? · Gibt es Werbung? · Ab welchem Alter ist sie freigegeben? · Welche Daten will sie haben? · Was ist gut, was nervt?</p>`;
+  const IDEEN_HTML = `<p><b>${IDEEN_MARKE}</b></p><p>Welche Apps benutze ich jeden Tag? Welche würde ich sofort wieder installieren? Welche habe ich gelöscht – und warum?</p>`;
+  const kopfUnter = (b) => S3.istKopfZeile(b) && b.fett && b.unterstrichen;
+  const SK = {
+    kopf: S1.kopf,
+    listenpunkte: (a) => a.bloecke.filter((b) => b.liste === "ol"),
+    einleitung: (a) => { const i = a.bloecke.findIndex((b) => b.liste); return i > 1 && a.bloecke.slice(1, i).some((b) => b.saetze >= 1 && b.woerter >= 8); },
+    liste: (a) => SK.listenpunkte(a).length >= 5,
+    listeFormat: (a) => SK.listenpunkte(a).filter((b) => b.kursivTeil && b.fettTeil).length >= 5,
+    // Abschnitte: Zwischenüberschrift fett + unterstrichen, darunter Text
+    abschnitte: (a) => {
+      let n = 0, offen = false;
+      a.bloecke.slice(1).forEach((b) => {
+        if (kopfUnter(b)) { offen = true; return; }
+        if (offen && !b.liste && !b.tabelle && b.saetze >= 1 && b.woerter >= 8) { n++; offen = false; }
+      });
+      return n >= 3;
+    },
+    aufzaehlung: (a) => a.bloecke.filter((b) => b.liste === "ul").length >= 4,
+    laenge: (a) => a.zeilen >= MIN_ZEILENK,
+  };
+  const appCheckDateien = (fsState) => mitInhalt(fsState, APPCHECK_MARKE);
+  const ideenDateien = (fsState) => mitInhalt(fsState, IDEEN_MARKE);
+  const imOrdner = (fsState, n, ordner) => KL.gleicherPfad(KL.fs.pfadVon(fsState, n.eltern), ordner);
+
+  KL.KLAUSUR_DEF = {
+    nr: 1, klausur: true, thema: "Meine Lieblingsapps", textsorte: "Klausur", ordner: "Lieblingsapps", datei: "Lieblingsapps.docx", minuten: 90,
+    laenge: { ziel: ZIELK, zeilen: MIN_ZEILENK },
+    einleitung: "Stelle deine Lieblingsapps vor: eine Rangliste deiner fünf Lieblingsapps, die drei wichtigsten genauer und worauf du bei Apps achtest. Den Auftrag der Chefredaktion findest du im Posteingang. Recherchieren ist erlaubt, schreiben musst du selbst. Zum Schluss verbesserst du deinen Text mit KI (KI-Teil).",
+    vorbereiten: (fsState) => {
+      knoten(fsState, `${BASIS}/Redaktion`, "Posteingang", { ordner: true });
+      knoten(fsState, POST, "Klausurauftrag.docx", { inhalt: AUFTRAGK, groesse: 18, datum: "10.12.2026 08:00" });
+      knoten(fsState, POST, "notizen_apps.docx", { inhalt: IDEEN_HTML, groesse: 11, datum: "09.12.2026 15:20" });
+      knoten(fsState, POST, "gewinnspiel_alt.docx", { inhalt: "<p>Gewinnspiel: Wer findet die meisten Fehler im Heft? Einsendeschluss 30.06.2025.</p>", groesse: 9, datum: "02.06.2025 10:00" });
+      let pfad = "Dokumente";
+      VERSTECKK.split("/").slice(1).forEach((teil) => { knoten(fsState, pfad, teil, { ordner: true, datum: "20.10.2026 09:00" }); pfad += "/" + teil; });
+      if (!appCheckDateien(fsState).length) knoten(fsState, VERSTECKK, "App-Check.docx", { inhalt: APPCHECK_HTML, groesse: 24, datum: "20.10.2026 09:15" });
+    },
+    aufgaben: [
+      { teil: "A · Dateien und Ordner" },
+      { id: "auftrag", text: "Lies den <b>Klausurauftrag</b> im Posteingang der Redaktion.",
+        pruef: (P) => P.ev.has(`oeffne:${POST}/Klausurauftrag.docx`) || P.ev.has(`word:geoeffnet:${POST}/Klausurauftrag.docx`) },
+      { id: "ordner", text: "Ordnerstruktur im Ordner Schülerzeitung:",
+        teile: [
+          ["haupt", "Ordner <b>Lieblingsapps</b>", (P) => pfadOk(P.fs, `${BASIS}/Lieblingsapps`, "ordner")],
+          ["unter", "Unterordner <b>Recherche</b> darin", (P) => pfadOk(P.fs, RECHERCHEK, "ordner")],
+        ] },
+      { id: "suchen", text: "Die Datei <b>App-Check.docx</b> liegt irgendwo im Ordner Dokumente. Finde sie mit der <b>Suche</b> und öffne sie aus den Suchergebnissen.",
+        pruef: (P) => [...P.ev].some((e) => e.startsWith("suchoeffne:") && /\/App-Check\.docx$/i.test(e)) },
+      { id: "kopieren", text: "Eine <b>Kopie</b> von App-Check.docx liegt im Ordner <b>Recherche</b>; das Original bleibt an seinem Platz.",
+        pruef: (P) => appCheckDateien(P.fs).some((n) => imOrdner(P.fs, n, RECHERCHEK)) && !!KL.pfadFinden(P.fs, `${VERSTECKK}/App-Check.docx`) },
+      { id: "verschieben", text: "<b>notizen_apps.docx</b> aus dem Posteingang:",
+        teile: [
+          ["weg", "in den Ordner <b>Recherche</b> verschoben (nicht kopiert)", (P) => { const d = ideenDateien(P.fs); return d.length === 1 && imOrdner(P.fs, d[0], RECHERCHEK); }],
+          ["name", "dort umbenannt in <b>App_Ideen.docx</b>", (P) => { const n = KL.pfadFinden(P.fs, `${RECHERCHEK}/App_Ideen.docx`); return !!n && !!n.inhalt && n.inhalt.includes(IDEEN_MARKE); }],
+        ] },
+      { id: "loeschen", text: "<b>gewinnspiel_alt.docx</b> ist gelöscht (Papierkorb).",
+        pruef: (P) => !KL.pfadFinden(P.fs, `${POST}/gewinnspiel_alt.docx`) && imPapierkorb(P.fs, "gewinnspiel_alt.docx") },
+      { teil: "B · Dein Artikel" },
+      { id: "kopf", text: "Hauptüberschrift: <b>fett</b>, <b>mindestens 16 pt</b>, <b>zentriert</b>.",
+        pruef: (P) => texte(P, ZIELK).some(SK.kopf) },
+      { id: "einleitung", text: "Eine <b>Einleitung</b> zwischen Hauptüberschrift und Rangliste.",
+        pruef: (P) => texte(P, ZIELK).some(SK.einleitung) },
+      { id: "liste", text: "Deine fünf Lieblingsapps als <b>nummerierte Liste</b> (ein Listenpunkt je App).",
+        pruef: (P) => texte(P, ZIELK).some(SK.liste) },
+      { id: "listeformat", text: "In jedem Listenpunkt ist der <b>Name der App fett</b> und die <i>Art der App kursiv</i> (z. B. Messenger, Spiel).",
+        pruef: (P) => texte(P, ZIELK).some(SK.listeFormat) },
+      { id: "abschnitte", text: "Drei Abschnitte zu deinen drei wichtigsten Apps, jeweils mit Zwischenüberschrift (<b>fett</b> und <u>unterstrichen</u>) und Text darunter.",
+        pruef: (P) => texte(P, ZIELK).some(SK.abschnitte) },
+      { id: "aufzaehlung", text: "Eine <b>Aufzählung mit Aufzählungszeichen</b> (mindestens 4 Punkte): Worauf achtest du bei einer App?",
+        pruef: (P) => texte(P, ZIELK).some(SK.aufzaehlung) },
+      { id: "laenge", text: `Der Artikel ist <b>mindestens ${MIN_ZEILENK} Zeilen</b> lang.`,
+        pruef: (P) => texte(P, ZIELK).some(SK.laenge) },
+      { id: "speichern", text: "Gespeichert als <b>Lieblingsapps.docx</b> im Ordner <b>Lieblingsapps</b>.",
+        pruef: (P) => pfadOk(P.fs, ZIELK, "datei") },
+      { id: "strgs", text: "Mindestens dreimal mit der Tastenkombination gespeichert.",
+        pruef: (P) => (P.aw.strgS || 0) >= 3 },
+      { teil: "C · Korrigieren und sichern" },
+      { id: "korrektur", text: "Keine roten und blauen Stellen in der gespeicherten Datei.",
+        pruef: (P) => {
+          const z = KL.pfadFinden(P.fs, ZIELK);
+          if (!z || !z.inhalt || !KL.pruefung.istBereit()) return false;
+          const f = KL.pruefung.fehler(z.inhalt);
+          return !!f && f.rs.length === 0 && f.gr.length === 0 && KL.textAnalyse(z.inhalt).woerter >= 40;
+        } },
+      { id: "fertig", text: "Die <b>gespeicherte</b> Datei ist vollständig (alle Punkte aus Teil B).",
+        pruef: (P) => { const a = gespeichert(P, ZIELK); return !!a && SK.kopf(a) && SK.einleitung(a) && SK.liste(a) && SK.listeFormat(a) && SK.abschnitte(a) && SK.aufzaehlung(a) && SK.laenge(a); } },
+      { id: "archiv", text: "Eine <b>Sicherungskopie</b> der fertigen Datei liegt im Ordner <b>Redaktion › Archiv</b>.",
+        pruef: (P) => { const k = KL.pfadFinden(P.fs, `${ARCHIV}/Lieblingsapps.docx`); return !!k && !!k.inhalt && pfadOk(P.fs, ZIELK, "datei"); } },
+      { id: "zu", text: "Alle Fenster geschlossen.",
+        pruef: (P) => P.offen === 0 && pfadOk(P.fs, ZIELK, "datei") },
+    ],
+  };
+
   KL.aufgabenListe = (def) => def.aufgaben.filter((a) => a.id);
 
   // Ereignisse aus dem Explorer in prüfbare Kennungen übersetzen

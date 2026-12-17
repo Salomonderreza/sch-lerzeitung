@@ -11,6 +11,7 @@
   const C = KL.CONFIG, U = KL.util;
   const { esc } = U;
   const app = document.getElementById("app");
+  const KLA = KL.KLAUSUR || null; // Klausur-Modus (klausur.html)
 
   // ---------- Speicher ----------
   function db() {
@@ -90,15 +91,15 @@
     const profile = Object.values(DB.profile).sort((a, b) => a.name.localeCompare(b.name, "de"));
     app.innerHTML = `
       <div class="kl-start"><div class="kl-start-card sz-start">
-        <div class="kl-kicker">EDV · Projekt</div>
-        <h1>📰 ${esc(C.TITEL)}</h1>
+        <div class="kl-kicker">${KLA ? "EDV · Klausur" : "EDV · Projekt"}</div>
+        <h1>${KLA ? `📝 Klausur: ${esc(KL.SITZUNGEN[0].thema)}` : `📰 ${esc(C.TITEL)}`}</h1>
         <p class="kl-sub">${esc(C.UNTERTITEL)} – du arbeitest an einem eigenen Redaktions-PC mit Word und Datei-Explorer.</p>
         ${profile.length ? `<h3>Mein Profil auf diesem Laptop</h3><div class="sz-profile">${profile.map((p) => `<button type="button" class="kl-btn sz-profil" data-k="${esc(schluessel(p.name))}">👤 ${esc(p.name)} <small>${esc(p.klasse)}</small></button>`).join("")}</div>` : ""}
         <div class="sz-start-btns">
           <button type="button" class="kl-btn ${profile.length ? "" : "primary big"}" data-neu>＋ Neues Profil anlegen</button>
-          <label class="kl-btn">📂 Stand aus Bericht laden (PDF)<input type="file" accept=".pdf,application/pdf,.szt" hidden></label>
+          ${KLA ? "" : `<label class="kl-btn">📂 Stand aus Bericht laden (PDF)<input type="file" accept=".pdf,application/pdf,.szt" hidden></label>`}
         </div>
-        <p class="kl-small">Mehrere Personen können denselben Laptop nutzen – jedes Profil ist mit einer PIN geschützt. Am Ende jeder Sitzung lädst du deinen Sitzungsbericht als PDF herunter und schickst ihn per Mail an deinen Dozenten. Mit diesem PDF kannst du deinen Stand auch an einem anderen Laptop wieder laden.</p>
+        ${KLA ? `<p class="kl-small">Lege ein Profil mit deinem vollständigen Namen an. Lädt der Browser neu, meldest du dich mit deiner PIN wieder an – die Zeit läuft weiter.</p>` : `<p class="kl-small">Mehrere Personen können denselben Laptop nutzen – jedes Profil ist mit einer PIN geschützt. Am Ende jeder Sitzung lädst du deinen Sitzungsbericht als PDF herunter und schickst ihn per Mail an deinen Dozenten. Mit diesem PDF kannst du deinen Stand auch an einem anderen Laptop wieder laden.</p>`}
       </div></div>`;
     app.querySelectorAll(".sz-profil").forEach((b) => b.onclick = async () => {
       const p = DB.profile[b.dataset.k];
@@ -106,10 +107,10 @@
       if (pin === null) return;
       if (pinHash(p.name, pin) !== p.pin) { await frage("<p>Die PIN ist falsch.</p>", "OK"); return; }
       P = p;
-      wechsel(uebersicht);
+      wechsel(startseite);
     });
     app.querySelector("[data-neu]").onclick = neuesProfil;
-    app.querySelector("input[type=file]").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) ladeSicherung(f); };
+    if (!KLA) app.querySelector("input[type=file]").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) ladeSicherung(f); };
   }
 
   function neuesProfil() {
@@ -137,7 +138,7 @@
       P = { name, klasse, pin: pinHash(name, f.pin.value), erstellt: Date.now(), daten: { fs: KL.startPC(), sitzungen: {} } };
       DB.profile[schluessel(name)] = P;
       sichern();
-      wechsel(uebersicht);
+      wechsel(startseite);
     };
   }
 
@@ -174,12 +175,13 @@
     P = { name: d.name, klasse: d.klasse, pin: d.pin, erstellt: lokal ? lokal.erstellt : d.erstellt, zuletzt: d.erstellt, daten: d.daten };
     DB.profile[k] = P;
     sichern();
-    wechsel(uebersicht);
+    wechsel(startseite);
   }
 
   // =====================================================================
   // Übersicht der Sitzungen
   // =====================================================================
+  function startseite() { return KLA ? klausurStart() : uebersicht(); }
   function uebersicht() {
     const sz = P.daten.sitzungen;
     app.innerHTML = `
@@ -243,6 +245,12 @@
     const sz = P.daten.sitzungen;
     if (!sz[nr]) { sz[nr] = neuerDurchgang(); if (def.vorbereiten) def.vorbereiten(P.daten.fs); }
     const R = sz[nr];
+    if (KLA) {
+      if (R.abgegeben) return auswertung(nr);
+      if (!R.klausurStart) R.klausurStart = Date.now();
+      if (klausurRest(R) <= 0) { R.endeOffen = 0; return klausurAbgeben(nr, true); }
+      R.kiPhase = false;
+    }
     R.beendet = null;
     KL.pruefung.setze(P.daten);
     sichern();
@@ -250,17 +258,17 @@
     app.innerHTML = `
       <div class="kl-shell sz-shell">
         <header class="kl-head">
-          <span class="kl-head-title">📰 Sitzung ${nr}</span>
+          <span class="kl-head-title">${KLA ? "📝 Klausur · Teil 1" : `📰 Sitzung ${nr}`}</span>
           <span class="kl-head-who">${esc(def.thema)} · ${esc(P.name)}</span>
-          <span class="kl-timer sz-zeit">0 min</span>
-          ${navHTML()}
-          <button type="button" class="kl-btn sz-zw-btn" data-zwischen title="Stand als PDF sichern, ohne die Sitzung zu beenden">💾 Zwischenstand</button>
-          <button type="button" class="kl-btn primary" data-ende>Sitzung beenden ▸</button>
+          <span class="kl-timer sz-zeit${KLA ? " sz-countdown" : ""}">${KLA ? fmtRest(klausurRest(R)) : "0 min"}</span>
+          ${KLA ? "" : navHTML()}
+          ${KLA ? "" : `<button type="button" class="kl-btn sz-zw-btn" data-zwischen title="Stand als PDF sichern, ohne die Sitzung zu beenden">💾 Zwischenstand</button>`}
+          <button type="button" class="kl-btn primary" data-ende>${KLA ? "Weiter zum KI-Teil ▸" : "Sitzung beenden ▸"}</button>
         </header>
         <div class="kl-savewarn" hidden>⚠ Dieser Browser kann nicht speichern (privates Fenster?). Sichere deinen Stand rechtzeitig über „Sitzung beenden“.</div>
         <div class="kl-body">
           <aside class="kl-side sz-side">
-            <div class="sz-auftrag"><div class="kl-part-title">Redaktionsauftrag</div><p>${esc(def.einleitung)}</p>
+            <div class="sz-auftrag"><div class="kl-part-title">${KLA ? "Klausur" : "Redaktionsauftrag"}</div><p>${esc(def.einleitung)}</p>
               <p class="sz-ziel">📁 <b>${esc(def.ordner)}</b> · 📄 <b>${esc(def.datei)}</b></p></div>
             <div class="kl-part-title">Aufgaben <span class="sz-fort"></span></div>
             <div class="sz-liste-host"></div>
@@ -310,7 +318,7 @@
       const erg = pruefe();
       R.aufgaben = erg;
       const PP = { fs: P.daten.fs, ev: T.ev, docs: pcApi.offeneDokumente(), aw: R.aw, offen: pcApi.anzahlFenster() };
-      const tipp = (a, ok) => { if (ok) return ""; const h = hinweis(a, PP); return h ? `<div class="sz-hinweis">💡 ${esc(h)}</div>` : ""; };
+      const tipp = (a, ok) => { if (ok || KLA) return ""; const h = hinweis(a, PP); return h ? `<div class="sz-hinweis">💡 ${esc(h)}</div>` : ""; };
       let fertig = 0, gesamt = 0, html = "", offen = false;
       def.aufgaben.forEach((a) => {
         if (a.teil) { html += `${offen ? "</ol>" : ""}<div class="sz-teil">${esc(a.teil)}</div><ol class="sz-liste" start="${gesamt + 1}">`; offen = true; return; }
@@ -335,7 +343,7 @@
         <div><span>Doppel-/Dreifachklick</span><b>${(mk.doppelklick || 0) + (mk.dreifach || 0)}</b></div>
         <div><span>Markieren mit Tastatur</span><b>${mk.tastatur || 0}</b></div>
         <div><span>Tastenkombinationen</span><b>${Object.values(aw.tasten).reduce((s, x) => s + x, 0)}</b></div>
-        <div class="${nmz ? "warn" : ""}"><span>Nachmachen</span><b>${nmz}</b></div>
+        <div class="${nmz ? "warn" : ""}"><span>${KLA ? "Umständliche Wege" : "Nachmachen"}</span><b>${nmz}</b></div>
         <div class="${R.sp.blockiert ? "warn" : ""}"><span>Blockiertes Einfügen</span><b>${R.sp.blockiert}</b></div>`;
       const w = app.querySelector(".kl-savewarn");
       if (w) w.hidden = !speicherFehler;
@@ -348,7 +356,13 @@
     let weg = null;
     const tick = setInterval(() => {
       if (!document.hidden && document.hasFocus()) { R.aktiv++; if (R.aktiv % 20 === 0) sichernBald(); }
-      zeitEl.textContent = `${Math.floor(R.aktiv / 60)} min`;
+      if (!KLA) { zeitEl.textContent = `${Math.floor(R.aktiv / 60)} min`; return; }
+      const rest = klausurRest(R);
+      zeitEl.textContent = fmtRest(rest);
+      zeitEl.classList.toggle("knapp", rest <= 10 * 60000);
+      const w = klausurWarnung(R, rest);
+      if (w) pcApi.meldung(w);
+      if (rest <= 0) { zeige(); R.endeOffen = pcApi.anzahlFenster(); klausurAbgeben(nr, true); }
     }, 1000);
     const onBlur = () => { weg = Date.now(); };
     const onFocus = () => {
@@ -391,7 +405,7 @@
       if (pcApi.ungespeichert()) return frage(`<p><b>In Word gibt es noch ungespeicherte Änderungen.</b></p><p>Ungespeicherte Texte gehen beim Wechseln verloren. Speichere vorher mit <b>Strg+S</b>.</p>`, "Trotzdem wechseln", "Zurück");
       return true;
     });
-    app.querySelector("[data-zwischen]").onclick = async () => {
+    if (!KLA) app.querySelector("[data-zwischen]").onclick = async () => {
       if (pcApi.ungespeichert()) {
         const ok = await frage(`<p><b>In Word gibt es noch ungespeicherte Änderungen.</b></p><p>Der Zwischenstand enthält nur gespeicherte Dateien. Speichere vorher mit <b>Strg+S</b>.</p>`, "Trotzdem sichern", "Zurück");
         if (!ok) return;
@@ -434,7 +448,7 @@
       R.endeOffen = pcApi.anzahlFenster();
       R.beendet = Date.now();
       sichern();
-      wechsel(() => auswertung(nr));
+      wechsel(() => (KLA ? kiTeil(nr) : auswertung(nr)));
     };
 
     ansicht = {
@@ -457,6 +471,7 @@
   // Auswertung + Sicherungsdatei (Darstellung: auswertung.js)
   // =====================================================================
   function auswertung(nr) {
+    if (KLA) return klausurErgebnis(nr);
     const def = KL.SITZUNGEN.find((s) => s.nr === nr);
     const R = P.daten.sitzungen[nr];
     KL.pruefung.setze(P.daten);
@@ -705,6 +720,206 @@
       }
       sichern();
       anmeldung();
+    };
+  }
+
+  // =====================================================================
+  // KLAUSUR: Start (Lehrkraft-Code), Countdown, KI-Teil, Ergebnis
+  // =====================================================================
+  function klausurRest(R) { return KLA.minuten * 60000 - (Date.now() - R.klausurStart); }
+  function fmtRest(ms) { const s = Math.max(0, Math.ceil(ms / 1000)); return `⏱ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
+  // Zeit-Hinweise (je einmal): 20, 10, 5, 1 Minute(n) vor Schluss
+  function klausurWarnung(R, rest) {
+    R.warn = R.warn || [];
+    const m = [20, 10, 5, 1].find((x) => rest <= x * 60000 && rest > (x - 1) * 60000 - 1 && !R.warn.includes(x));
+    if (!m) return null;
+    R.warn.push(m);
+    return m === 20 ? "⏱ Noch 20 Minuten. Plane etwa 15 Minuten für den KI-Teil ein." : `⏱ Noch ${m} ${m === 1 ? "Minute" : "Minuten"}! Nur gespeicherte Dateien zählen – speichere mit Strg+S.`;
+  }
+  function klausurAbgeben(nr, automatisch) {
+    const R = P.daten.sitzungen[nr];
+    if (R.abgegeben) return;
+    R.abgegeben = Date.now();
+    if (automatisch) R.zeitAbgelaufen = true;
+    if (!R.beendet) R.beendet = R.abgegeben;
+    R.kiPhase = false;
+    sichern();
+    wechsel(() => klausurErgebnis(nr));
+  }
+  function klausurStart() {
+    const def = KL.SITZUNGEN[0];
+    const R = P.daten.sitzungen[def.nr];
+    if (R && R.abgegeben) return klausurErgebnis(def.nr);
+    if (R && R.klausurStart) return R.kiPhase ? kiTeil(def.nr) : sitzung(def.nr);
+    const A = KLA.anteilAufgaben, W = KLA.anteilAW, K = KLA.anteilKI;
+    app.innerHTML = `
+      <div class="kl-start"><div class="kl-start-card sz-start">
+        <div class="kl-kicker">Klausur · ${esc(P.name)} · ${esc(P.klasse)}</div>
+        <h1>📝 ${esc(def.thema)}</h1>
+        <ul class="sz-regeln">
+          <li><b>${KLA.minuten} Minuten.</b> Die Zeit läuft ab dem Start – auch wenn der Browser neu lädt. Nach Ablauf wird automatisch abgegeben.</li>
+          <li><b>Teil 1:</b> Redaktions-PC mit Datei-Explorer und Word. <b>Teil 2:</b> Deinen Artikel mit KI verbessern (plane etwa 15 Minuten ein).</li>
+          <li>Ein Häkchen zeigt, was erledigt ist. Hinweise gibt es in der Klausur nicht.</li>
+          <li><b>Nur gespeicherte Dateien zählen.</b> Einfügen von außen ist gesperrt – schreiben musst du selbst.</li>
+          <li>Bewertung: ${A} % Aufgaben · ${W} % Arbeitsweise · ${K} % KI-Nutzung.</li>
+        </ul>
+        <form class="kl-form sz-kstart" autocomplete="off">
+          <label>Code der Lehrkraft<input type="password" name="code" required autocomplete="off"></label>
+          <div style="display:flex;gap:8px;align-items:end"><button type="submit" class="kl-btn primary big">Klausur starten ▸</button><button type="button" class="kl-btn ghost" data-ab>Abmelden</button></div>
+        </form>
+        <p class="kl-small sz-kfehler"></p>
+      </div></div>`;
+    const f = app.querySelector("form");
+    f.code.focus();
+    app.querySelector("[data-ab]").onclick = () => { sichern(); anmeldung(); };
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      if (f.code.value !== C.LEHRER_CODE) { app.querySelector(".sz-kfehler").textContent = "Der Code ist falsch. Warte, bis deine Lehrkraft den Code nennt."; f.code.value = ""; return; }
+      wechsel(() => sitzung(def.nr));
+    };
+  }
+
+  function kiTeil(nr) {
+    const def = KL.SITZUNGEN.find((s) => s.nr === nr);
+    const R = P.daten.sitzungen[nr];
+    if (R.abgegeben) return klausurErgebnis(nr);
+    if (klausurRest(R) <= 0) return klausurAbgeben(nr, true);
+    R.kiPhase = true;
+    R.ki = R.ki || { prompt: "", text: "", reflexion: "" };
+    KL.pruefung.setze(P.daten);
+    sichern();
+    const ziel = KL.pfadFinden(P.daten.fs, def.laenge.ziel);
+    const artikel = ziel && ziel.inhalt ? KL.textAnalyse(ziel.inhalt) : null;
+    const artikelText = artikel ? artikel.bloecke.map(KL.blockText).join("\n\n") : "";
+    app.innerHTML = `
+      <div class="kl-shell">
+        <header class="kl-head"><span class="kl-head-title">📝 Klausur · Teil 2: KI</span><span class="kl-head-who">${esc(P.name)} · ${esc(P.klasse)}</span>
+          <span class="kl-timer sz-zeit sz-countdown">${fmtRest(klausurRest(R))}</span>
+          <button type="button" class="kl-btn" data-zurueck>◂ Zurück zum Redaktions-PC</button>
+          <button type="button" class="kl-btn primary" data-abgabe>Klausur abgeben ✔</button></header>
+        <main class="kl-main">
+          <div class="kl-task-kicker">${esc(def.thema)}</div><h2>Deinen Artikel mit KI verbessern</h2>
+          <div class="sz-abgabe sz-ki">
+            <div class="sz-wichtig">Bewertet wird, <b>wie du die KI nutzt</b>: dein Prompt, ob die KI nur geholfen und nicht alles neu geschrieben hat, und deine Reflexion. Gib keine echten Namen oder persönlichen Daten ein.</div>
+            ${artikel ? `<p class="kl-small">Dein gespeicherter Artikel: <b>${esc(def.datei)}</b> · ${artikel.woerter} Wörter · ${artikel.zeilen} Zeilen. Änderst du ihn noch, gehe zurück zum Redaktions-PC und speichere.</p>`
+              : `<p class="sz-fehlt">Dein Artikel <b>${esc(def.datei)}</b> wurde im Ordner <b>${esc(def.ordner)}</b> nicht gefunden. Gehe zurück zum Redaktions-PC und speichere ihn dort.</p>`}
+            <p><b>1. Dein Prompt</b> – schreibe selbst, was die KI mit deinem Artikel tun soll:</p>
+            <textarea class="sz-reflexion" data-ki-prompt placeholder="Dein Auftrag an die KI …">${esc(R.ki.prompt || "")}</textarea>
+            <div class="kl-task-foot"><button type="button" class="kl-btn" data-kopie>📋 Prompt und Artikel kopieren</button><span class="sz-ki-kopiert kl-small"></span></div>
+            <p class="kl-small">Füge beides in die KI ein, die eure Lehrkraft freigegeben hat (Strg+V).</p>
+            <p><b>2. KI-Fassung</b> – füge hier die Antwort der KI ein (nur den Artikel):</p>
+            <textarea data-ki-text placeholder="Hier die Fassung der KI einfügen …">${esc(R.ki.text || "")}</textarea>
+            <div class="kl-task-foot"><button type="button" class="kl-btn" data-vgl>🔍 Vergleichen</button></div>
+            <div class="sz-ki-ergebnis"></div>
+            <p><b>3. Reflexion</b> – Was hat die KI geändert? Stimmst du den Änderungen zu? (selbst schreiben)</p>
+            <textarea class="sz-reflexion" data-ki-reflexion placeholder="Die KI hat … Ich finde …">${esc(R.ki.reflexion || "")}</textarea>
+            <p class="kl-small sz-ki-status">Deine Eingaben werden automatisch gespeichert.</p>
+          </div>
+        </main>
+      </div>`;
+    const status = app.querySelector(".sz-ki-status");
+    const felder = { prompt: app.querySelector("[data-ki-prompt]"), text: app.querySelector("[data-ki-text]"), reflexion: app.querySelector("[data-ki-reflexion]") };
+    Object.entries(felder).forEach(([k, el]) => el.addEventListener("input", () => { R.ki[k] = el.value; R.ki.zeit = Date.now(); sichernBald(); }));
+    // Prompt und Reflexion: selbst schreiben, kein Einfügen
+    [felder.prompt, felder.reflexion].forEach((el) => {
+      el.addEventListener("paste", (e) => { e.preventDefault(); R.sp.blockiert++; sichernBald(); status.textContent = "🚫 Prompt und Reflexion schreibst du selbst – Einfügen ist hier gesperrt."; });
+      el.addEventListener("drop", (e) => e.preventDefault());
+    });
+    const vergleichZeigen = () => {
+      const box = app.querySelector(".sz-ki-ergebnis");
+      const t = (R.ki.text || "").trim();
+      if (!artikel || t.split(/\s+/).length < 20) { box.innerHTML = t ? `<p class="kl-small">Füge zuerst die vollständige KI-Fassung ein.</p>` : ""; return; }
+      const v = KL.vergleich(artikel.bloecke.map(KL.blockText).join("\n"), t);
+      box.innerHTML = `<div class="sz-ki-anteil">Die KI hat <b>${v.anteil} %</b> deines Textes verändert: ${esc(KL.vergleichStufe(v.anteil))}.</div>${KL.vergleichHTML(v)}<p class="kl-small"><span class="sz-del">gestrichen</span> = von der KI entfernt oder ersetzt · <span class="sz-ins">grün</span> = von der KI neu geschrieben</p>`;
+    };
+    vergleichZeigen();
+    app.querySelector("[data-vgl]").onclick = () => { sichern(); vergleichZeigen(); };
+    app.querySelector("[data-kopie]").onclick = async () => {
+      const out = app.querySelector(".sz-ki-kopiert");
+      const pr = (R.ki.prompt || "").trim();
+      if (!artikel) { out.textContent = "Dein Artikel wurde nicht gefunden – erst speichern."; return; }
+      if (pr.split(/\s+/).length < 3) { out.textContent = "Schreibe zuerst deinen Prompt."; return; }
+      const text = pr + "\n\n" + artikelText;
+      let ok = false;
+      try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { ok = false; }
+      if (!ok) {
+        const t = document.createElement("textarea"); t.value = text; t.style.position = "fixed"; t.style.opacity = "0";
+        document.body.appendChild(t); t.select();
+        try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+        t.remove();
+      }
+      R.ki.kopiert = (R.ki.kopiert || 0) + 1; sichernBald();
+      out.textContent = ok ? "✔ Prompt und Artikel kopiert – jetzt in der KI einfügen (Strg+V)." : "Kopieren nicht möglich.";
+    };
+    const zeitEl = app.querySelector(".sz-zeit");
+    const tick = setInterval(() => {
+      const rest = klausurRest(R);
+      zeitEl.textContent = fmtRest(rest);
+      zeitEl.classList.toggle("knapp", rest <= 10 * 60000);
+      const w = klausurWarnung(R, rest);
+      if (w) status.textContent = w;
+      if (rest <= 0) klausurAbgeben(nr, true);
+    }, 1000);
+    app.querySelector("[data-zurueck]").onclick = () => wechsel(() => sitzung(nr));
+    app.querySelector("[data-abgabe]").onclick = async () => {
+      const fehlt = [!(R.ki.prompt || "").trim() && "Prompt", !(R.ki.text || "").trim() && "KI-Fassung", !(R.ki.reflexion || "").trim() && "Reflexion"].filter(Boolean);
+      const ok = await frage(`<p><b>Klausur jetzt abgeben?</b></p>${fehlt.length ? `<p>⚠️ Noch leer: ${fehlt.join(", ")}.</p>` : ""}<p>Danach kannst du nichts mehr ändern.</p>`, "Ja, abgeben", "Zurück");
+      if (ok) klausurAbgeben(nr, false);
+    };
+    ansicht = { destroy: () => { clearInterval(tick); sichern(); } };
+  }
+
+  function klausurErgebnis(nr) {
+    const def = KL.SITZUNGEN.find((s) => s.nr === nr);
+    const R = P.daten.sitzungen[nr];
+    KL.pruefung.setze(P.daten);
+    const erg = KL.auswertungHTML(def, R, P.daten.fs);
+    const dateiname = `Klausur_Lieblingsapps_${P.name.replace(/[^\wäöüÄÖÜß-]+/g, "_")}.pdf`;
+    const betreff = `Klausur Schülerzeitung – ${P.name}`;
+    app.innerHTML = `
+      <div class="kl-shell">
+        <header class="kl-head"><span class="kl-head-title">📝 Klausur · abgegeben</span><span class="kl-head-who">${esc(P.name)} · ${esc(P.klasse)}</span></header>
+        <main class="kl-main">
+          <div class="kl-task-kicker">${esc(def.thema)}</div><h2>Deine Klausur ist abgegeben</h2>
+          ${R.zeitAbgelaufen ? `<p class="sz-fehlt">Die Zeit war abgelaufen – die Klausur wurde automatisch abgegeben.</p>` : ""}
+          <p class="kl-small">Die Lehrkraft prüft deine Klausur. Die endgültige Note kann abweichen.</p>
+          ${erg.html}
+          <div class="sz-abgabe">
+            <h3>📤 Klausur an deinen Dozenten schicken</h3>
+            <ol class="sz-schritte">
+              <li><label><input type="checkbox"> <span>Klicke auf <b>„Klausur herunterladen (PDF)“</b> und speichere die Datei.</span></label></li>
+              <li><label><input type="checkbox"> <span>Schicke sie per E-Mail an deinen Dozenten mit dem Betreff <b>„${esc(betreff)}“</b> (Anhang: <code>${esc(dateiname)}</code>).</span></label></li>
+            </ol>
+            <div class="kl-task-foot"><button type="button" class="kl-btn primary big" data-dl>⬇ Klausur herunterladen (PDF)</button>
+              <a class="kl-btn" data-mail href="mailto:${encodeURIComponent(C.DOZENT_MAIL || "")}?subject=${encodeURIComponent(betreff)}&body=${encodeURIComponent("Hallo,\n\nanbei meine Klausur.\n\nViele Grüße\n" + P.name)}">✉ E-Mail vorbereiten</a>
+              <span class="sz-dl-status"></span><span class="kl-spacer"></span>
+              <button type="button" class="kl-btn ghost" data-ab>Abmelden</button></div>
+          </div>
+        </main>
+      </div>`;
+    app.querySelector("[data-dl]").onclick = async () => {
+      const st = app.querySelector(".sz-dl-status");
+      let url;
+      try {
+        const blob = await KL.sitzungsbericht({ P, nr, def, R, sicherung: sicherungText(nr) });
+        url = URL.createObjectURL(blob);
+      } catch (err) { console.error(err); st.textContent = "Fehler beim Erstellen der PDF."; return; }
+      const m = document.createElement("div");
+      m.className = "kl-modal";
+      m.innerHTML = `<div class="kl-modal-box"><p><b>Klausur als PDF</b></p><p>Speichere die Datei und schicke sie per Mail an deinen Dozenten.</p>
+        <div class="kl-modal-btns"><button type="button" class="kl-btn" data-n>Abbrechen</button><a class="kl-btn primary" data-j href="${url}" download="${esc(dateiname)}">⬇ Herunterladen</a></div></div>`;
+      document.body.appendChild(m);
+      m.querySelector("[data-j]").focus();
+      m.querySelector("[data-n]").onclick = () => { m.remove(); URL.revokeObjectURL(url); };
+      m.querySelector("[data-j]").addEventListener("click", () => {
+        setTimeout(() => { m.remove(); URL.revokeObjectURL(url); }, 1500);
+        R.gesichert = Date.now(); sichern();
+        st.textContent = "✔ heruntergeladen – jetzt per Mail schicken.";
+      });
+    };
+    app.querySelector("[data-ab]").onclick = async () => {
+      if (!R.gesichert) { const ok = await frage("<p>Du hast die Klausur noch nicht heruntergeladen. Trotzdem abmelden?</p>", "Abmelden", "Zurück"); if (!ok) return; }
+      sichern(); anmeldung();
     };
   }
 

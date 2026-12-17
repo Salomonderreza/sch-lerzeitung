@@ -729,3 +729,11 @@ a.kl-btn { text-decoration: none; display: inline-flex; align-items: center; }
 .wr-raster-gitter { display: grid; grid-template-columns: repeat(10, 16px); gap: 2px; }
 .wr-raster-gitter span { width: 16px; height: 16px; border: 1px solid #b9b9b9; background: #fff; box-sizing: border-box; cursor: pointer; }
 .wr-raster-gitter span.an { background: #fbe3c4; border-color: #e1a04a; }
+/* Klausur */
+.sz-countdown { font-variant-numeric: tabular-nums; font-weight: 700; }
+.sz-countdown.knapp { background: #c42b1c; color: #fff; }
+.sz-regeln { margin: 10px 0 16px; padding-left: 20px; line-height: 1.5; }
+.sz-regeln li { margin: 4px 0; }
+.sz-kstart { grid-template-columns: 1fr auto; }
+.sz-kfehler { color: #c42b1c; min-height: 1.2em; }
+.sz-ki textarea[data-ki-prompt] { min-height: 70px; }
