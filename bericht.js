@@ -100,7 +100,7 @@ KL.sitzungsbericht = async function ({ P, nr, def, R, sicherung, zwischen }) {
     zeile(`Die Datei „${def.datei}“ wurde nicht im Ordner „${def.ordner}“ gespeichert.`, { color: ROT });
   } else {
     const a = d.artikel;
-    zeile(`${a.woerter} Wörter · ${a.zeilen} Zeilen${def.laenge ? ` (mindestens ${def.laenge.zeilen})` : ""} · ${a.meldungen.length} Abschnitte mit Zwischenüberschrift · ${a.saetze} Sätze · ${d.korrigiert} Korrekturen über Vorschläge`, { size: 9, color: GRAU });
+    zeile(`${a.woerter} Wörter · ${a.zeilen} Zeilen${def.laenge ? ` (mindestens ${def.laenge.zeilen})` : ""}${a.zeilenInfo && a.zeilenInfo.einzel ? ` · ${a.zeilenInfo.einzel} Zeilen mit einzelnen Wörtern zählen nicht` : ""} · ${a.meldungen.length} Abschnitte mit Zwischenüberschrift · ${a.saetze} Sätze · ${d.korrigiert} Korrekturen über Vorschläge`, { size: 9, color: GRAU });
     if (d.fehler && d.fehler.rs.length) zeile(`Noch falsch geschrieben: ${d.fehler.rs.join(", ")}`, { size: 9, color: ROT });
     if (d.fehler && d.fehler.gr.length) zeile(`Grammatik-Hinweise: ${[...new Set(d.fehler.gr)].join(" · ")}`, { size: 9, color: ROT });
     if (d.woerterbuch.length || d.ignoriert.length) zeile(`Ins Wörterbuch aufgenommen: ${d.woerterbuch.join(", ") || "–"} · Ignoriert: ${d.ignoriert.join(", ") || "–"}`, { size: 9, color: GRAU });
@@ -228,6 +228,7 @@ KL.sitzungsbericht = async function ({ P, nr, def, R, sicherung, zwischen }) {
   kv("Zeichen getippt / gelöscht", `${d.sp.getippt} / ${d.sp.geloescht}`);
   kv("Zeichen im Artikel", d.artikel ? d.artikel.zeichen : "–");
   kv("Blockierte Einfügeversuche", d.sp.blockiert ? `${d.sp.blockiert} (${d.sp.blockiertZeichen} Zeichen)` : "keine");
+  kv("Einzelwort-Zeilen", d.einzelwortMax ? `Auffällig: zeitweise ${d.einzelwortMax} oder mehr Zeilen mit einzelnen Wörtern` : "keine Auffälligkeiten");
   kv("Wechsel aus der App", d.sp.fensterwechsel ? `${d.sp.fensterwechsel}× (${Math.round(d.sp.aussenSek / 60)} min)` : "keine");
   const minuten = Array.from({ length: Math.max(1, Math.min(120, Math.ceil(R.aktiv / 60))) }, (_, i) => R.sp.minuten[i] || 0);
   const maxM = Math.max(1, ...minuten);

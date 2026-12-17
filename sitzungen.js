@@ -212,7 +212,8 @@ window.KL = window.KL || {};
     const alle = bl.map((b) => (b.tabelle ? b.tabelle.flat().map((c) => c.text).join(" ") : b.text)).join(" ");
     res.woerter = bl.reduce((a, b) => a + b.woerter, 0);
     res.zeichen = alle.length;
-    res.zeilen = KL.zeilenZaehlen(html);
+    res.zeilenInfo = KL.zeilenInfo(html);
+    res.zeilen = res.zeilenInfo.zeilen;
     return res;
   };
 
@@ -221,25 +222,28 @@ window.KL = window.KL || {};
   // gesetzt wie im Word-Fenster; gezählt werden Zeilen, in denen Text steht.
   let messHost = null;
   const zeilenCache = new Map();
-  function zeilenIn(root) {
-    let n = 0;
-    const bl = root.children.length ? [...root.children] : [root];
-    bl.forEach((b) => {
-      const rects = [];
-      const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
-      let t;
-      while ((t = w.nextNode())) {
-        if (!t.data.trim()) continue;
-        const r = document.createRange(); r.selectNodeContents(t);
-        [...r.getClientRects()].forEach((x) => { if (x.width > 0.5 && x.height > 0) rects.push(x); });
-      }
-      rects.sort((a, c) => a.top - c.top);
-      let unten = -Infinity;
-      rects.forEach((x) => { if (x.top >= unten - 2) { n++; unten = x.bottom; } else unten = Math.max(unten, x.bottom); });
-    });
+  // Gezählt werden nur Zeilen aus echtem Text (Schummelschutz):
+  // - alles in Standardgröße gemessen, nur die Hauptüberschrift darf größer sein
+  // - Absätze mit weniger als 4 Wörtern und ohne Satzzeichen zählen nicht
+  //   (außer Hauptüberschrift, fette Zwischenüberschriften, Listen, Tabellen)
+  // - höchstens so viele Zeilen, wie Wörter für 6 pro Zeile da sind
+  KL.LAENGE = { minWoerterAbsatz: 4, woerterProZeile: 6 };
+  const zeilenEines = (b) => {
+    const rects = [];
+    const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+    let t, n = 0;
+    while ((t = w.nextNode())) {
+      if (!t.data.trim()) continue;
+      const r = document.createRange(); r.selectNodeContents(t);
+      [...r.getClientRects()].forEach((x) => { if (x.width > 0.5 && x.height > 0) rects.push(x); });
+    }
+    rects.sort((a, c) => a.top - c.top);
+    let unten = -Infinity;
+    rects.forEach((x) => { if (x.top >= unten - 2) { n++; unten = x.bottom; } else unten = Math.max(unten, x.bottom); });
     return n;
-  }
-  KL.zeilenZaehlen = function (html) {
+  };
+  const wortZahl = (t) => t.split(/\s+/).filter((x) => /[\p{L}\d]/u.test(x)).length;
+  KL.zeilenInfo = function (html) {
     html = html || "";
     if (zeilenCache.has(html)) return zeilenCache.get(html);
     if (!messHost) {
@@ -251,11 +255,57 @@ window.KL = window.KL || {};
     }
     const ed = messHost.querySelector(".wr-editor");
     ed.innerHTML = html;
-    const n = zeilenIn(ed);
+    // Standardgröße (außer im ersten Block = Hauptüberschrift)
+    const erster = [...ed.children].find((el) => el.textContent.trim());
+    ed.querySelectorAll("[style], font[size]").forEach((el) => {
+      if (erster && (el === erster || erster.contains(el))) return;
+      if (el.style && el.style.fontSize) el.style.fontSize = "";
+      if (el.tagName === "FONT") el.removeAttribute("size");
+    });
+    // Absätze an Zeilenumbrüchen (Umschalt+Enter) teilen
+    [...ed.children].forEach((el) => { if (/^(P|DIV|H\d)$/.test(el.tagName) && el.querySelector("br")) { const t = zeilenTeilen(el); if (t.length > 1) el.replaceWith(...t); } });
+    const info = { zeilen: 0, gemessen: 0, gezaehlt: 0, einzel: 0, woerter: 0, durchWoerter: false };
+    let ersterText = true;
+    [...ed.children].forEach((b) => {
+      const text = b.textContent.replace(/\s+/g, " ").trim();
+      if (!text) return;
+      const n = zeilenEines(b);
+      const w = wortZahl(text);
+      info.gemessen += n;
+      let fett = false;
+      if (!/^(OL|UL|TABLE)$/.test(b.tagName)) {
+        const tn = []; const tw = document.createTreeWalker(b, NodeFilter.SHOW_TEXT); let x;
+        while ((x = tw.nextNode())) if (x.data.trim()) tn.push(x);
+        fett = tn.length > 0 && tn.every((t) => stil(t, b).fett);
+      }
+      const echt = ersterText || /^(OL|UL|TABLE)$/.test(b.tagName) || fett || w >= KL.LAENGE.minWoerterAbsatz || /[.!?:]/.test(text);
+      ersterText = false;
+      if (echt) { info.gezaehlt += n; info.woerter += w; } else info.einzel += n;
+    });
     ed.innerHTML = "";
+    const grenze = Math.floor(info.woerter / KL.LAENGE.woerterProZeile);
+    info.zeilen = Math.min(info.gezaehlt, grenze);
+    info.durchWoerter = grenze < info.gezaehlt;
     if (zeilenCache.size > 60) zeilenCache.delete(zeilenCache.keys().next().value);
-    zeilenCache.set(html, n);
-    return n;
+    zeilenCache.set(html, info);
+    return info;
+  };
+  KL.zeilenZaehlen = (html) => KL.zeilenInfo(html).zeilen;
+  // Hinweis zur Länge (für alle Sitzungen)
+  KL.laengeHinweis = (info, soll) => {
+    if (!info) return "";
+    const teile = [];
+    if (info.einzel) teile.push(`${info.einzel} ${info.einzel === 1 ? "Zeile" : "Zeilen"} mit einzelnen Wörtern ${info.einzel === 1 ? "zählt" : "zählen"} nicht.`);
+    if (info.woerter < soll * KL.LAENGE.woerterProZeile && (info.durchWoerter || info.zeilen < soll)) teile.push(`Für ${soll} Zeilen brauchst du mindestens ${soll * KL.LAENGE.woerterProZeile} Wörter – bisher ${info.woerter}.`);
+    return teile.join(" ");
+  };
+
+  const laengeTipp = (liste, soll) => {
+    if (!liste.length) return null;
+    const a = liste.reduce((x, y) => (y.zeilen > x.zeilen ? y : x));
+    const i = a.zeilenInfo || {};
+    if (!a.zeilen && !i.gemessen) return null;
+    return `Bisher ${a.zeilen} von ${soll} Zeilen. ${KL.laengeHinweis(i, soll)}`.trim();
   };
 
   // ---------- Dateien finden (tolerant wie Windows) ----------
@@ -501,7 +551,7 @@ window.KL = window.KL || {};
           hinweis: (P) => { const t = texte(P, ZIEL1); if (!t.length) return null; const a = t.reduce((x, y) => (y.meldungen.length > x.meldungen.length ? y : x)); return zwischenDiagnose(a); } },
         { id: "laenge", text: `Dein Artikel ist insgesamt <b>mindestens ${MIN_ZEILEN1} Zeilen</b> lang. Die Zeilenzahl siehst du unten in der Statusleiste von Word.`,
           pruef: (P) => texte(P, ZIEL1).some(S1.laenge),
-          hinweis: (P) => { const z = Math.max(0, ...texte(P, ZIEL1).map((a) => a.zeilen)); return z ? `Bisher ${z} von ${MIN_ZEILEN1} Zeilen.` : null; } },
+          hinweis: (P) => laengeTipp(texte(P, ZIEL1), MIN_ZEILEN1) },
         { id: "speichern", text: "Speichere frühzeitig über <b>Speichern unter</b> als <b>Meldung_Stadt.docx</b> im Ordner <b>Meine Stadt</b>.",
           pruef: (P) => pfadOk(P.fs, ZIEL1, "datei"),
           hinweis: (P) => wo(P, ZIEL1, "datei") },
@@ -589,7 +639,7 @@ window.KL = window.KL || {};
           pruef: (P) => texte(P, ZIEL2).some(S2.absaetze) },
         { id: "laenge", text: `Dein Artikel ist insgesamt <b>mindestens ${MIN_ZEILEN2} Zeilen</b> lang.`,
           pruef: (P) => texte(P, ZIEL2).some(S2.laenge),
-          hinweis: (P) => { const z = Math.max(0, ...texte(P, ZIEL2).map((a) => a.zeilen)); return z ? `Bisher ${z} von ${MIN_ZEILEN2} Zeilen.` : null; } },
+          hinweis: (P) => laengeTipp(texte(P, ZIEL2), MIN_ZEILEN2) },
         { id: "speichern", text: "Speichere deinen Artikel früh als <b>Top5_Musik.docx</b> im Ordner <b>Top 5 Musik</b>.",
           pruef: (P) => pfadOk(P.fs, ZIEL2, "datei"),
           hinweis: (P) => wo(P, ZIEL2, "datei") },
@@ -669,7 +719,7 @@ window.KL = window.KL || {};
           hinweis: (P) => { const t = texte(P, ZIEL3); if (!t.length) return null; const ul = Math.max(...t.map((a) => a.bloecke.filter((b) => b.liste === "ul").length)); const ol = Math.max(...t.map((a) => a.bloecke.filter((b) => b.liste === "ol").length)); return ol && !ul ? "Das ist eine nummerierte Liste. Gesucht sind Aufzählungszeichen (•): Start › Absatz › Aufzählungszeichen." : ul ? `Bisher ${ul} von 4 Aufzählungspunkten.` : null; } },
         { id: "laenge", text: `Dein Artikel ist insgesamt <b>mindestens ${MIN_ZEILEN3} Zeilen</b> lang.`,
           pruef: (P) => texte(P, ZIEL3).some(S3.laenge),
-          hinweis: (P) => { const z = Math.max(0, ...texte(P, ZIEL3).map((a) => a.zeilen)); return z ? `Bisher ${z} von ${MIN_ZEILEN3} Zeilen.` : null; } },
+          hinweis: (P) => laengeTipp(texte(P, ZIEL3), MIN_ZEILEN3) },
         { id: "speichern", text: "Speichere früh als <b>Traumberuf.docx</b> im Ordner <b>Traumberuf</b>.",
           pruef: (P) => pfadOk(P.fs, ZIEL3, "datei"),
           hinweis: (P) => wo(P, ZIEL3, "datei") },
@@ -770,7 +820,7 @@ window.KL = window.KL || {};
           pruef: (P) => texte(P, ZIEL4).some(S4.fazit) },
         { id: "laenge", text: `Dein Artikel ist insgesamt <b>mindestens ${MIN_ZEILEN4} Zeilen</b> lang.`,
           pruef: (P) => texte(P, ZIEL4).some(S4.laenge),
-          hinweis: (P) => { const z = Math.max(0, ...texte(P, ZIEL4).map((a) => a.zeilen)); return z ? `Bisher ${z} von ${MIN_ZEILEN4} Zeilen.` : null; } },
+          hinweis: (P) => laengeTipp(texte(P, ZIEL4), MIN_ZEILEN4) },
         { id: "speichern", text: "Gespeichert als <b>Lieblingskanaele.docx</b> im Ordner <b>Social Media</b>.",
           pruef: (P) => pfadOk(P.fs, ZIEL4, "datei"),
           hinweis: (P) => wo(P, ZIEL4, "datei") },

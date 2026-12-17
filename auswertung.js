@@ -232,6 +232,7 @@ window.KL = window.KL || {};
     const note = { prozent, basis, aw: arbeitsweise.punkte, anteilAW: K ? K.anteilAW : Math.round(anteilAW * 100), anteilAufgaben: K ? K.anteilAufgaben : 100 - Math.round(anteilAW * 100), ki: kiBew ? kiBew.punkte : null, anteilKI: K ? K.anteilKI : 0, bonus: !!(bonus && bonus.ok), note: stufe[1], wort: stufe[2] };
     return {
       note, arbeitsweise, ki, kiBew, end,
+      einzelwortMax: Math.max(0, ...[...(R.ev || [])].filter((e) => String(e).startsWith("einzelwort:")).map((e) => +String(e).split(":")[1] || 0)),
       fertig, gesamt, aufgaben, bonus, artikel, fehler, html: ziel ? ziel.inhalt : null,
       quote: alleMark ? Math.round((eff / alleMark) * 100) : null,
       markiert: mk,
@@ -309,6 +310,7 @@ window.KL = window.KL || {};
             <div><b>${d.sp.geloescht}</b><span>Zeichen gelöscht</span></div>
             <div><b>${a ? a.zeichen : "–"}</b><span>Zeichen im Artikel</span></div>
             <div class="${d.sp.blockiert ? "warn" : ""}"><b>${d.sp.blockiert}</b><span>blockierte Einfügeversuche${d.sp.blockiertZeichen ? ` (${d.sp.blockiertZeichen} Zeichen)` : ""}</span></div>
+            ${d.einzelwortMax ? `<div class="warn"><b>${d.einzelwortMax}+</b><span>Zeilen mit einzelnen Wörtern (zeitweise)</span></div>` : ""}
             <div><b>${d.sp.fensterwechsel}</b><span>Wechsel aus der App${d.sp.aussenSek ? ` (${Math.round(d.sp.aussenSek / 60)} min)` : ""}</span></div>
             <div><b>${d.aktivMin} min</b><span>Arbeitszeit</span></div>
           </div>

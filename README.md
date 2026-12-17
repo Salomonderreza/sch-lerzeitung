@@ -94,3 +94,12 @@ Eigene Adresse: **`klausur.html`** (wird in der App nirgends verlinkt). Dieselbe
 - **KI-Nutzung (0–100):** Prompt 25 · KI-Fassung 15 (bis 40 % verändert = voll, bis 60 % halb) · Überarbeitung 35 (Original unverändert 10, fehlerfrei 20, Aufbau 20, KI-Ideen übernommen 25, eigenständig 25) · Reflexion 25. Für die Zeitung wird die Endfassung veröffentlicht.
 - **Note:** 55 % Aufgaben + 25 % Arbeitsweise + 20 % KI-Nutzung; Notenschlüssel aus `config.js` (50 % = 4). PDF „Klausur_Lieblingsapps_Name.pdf“ mit Beginn/Abgabe, Note, Aufgaben, Artikel, KI-Bewertung mit Prompt, Arbeitsweise und Schreibprotokoll.
 - Die Klausur speichert getrennt von den Modulen (eigener Speicherschlüssel).
+
+## Zeilen zählen (Schummelschutz)
+
+Die Mindestlänge („30 Zeilen“) zählt nur echten Text:
+- Gemessen wird in Standardschriftgröße; nur die Hauptüberschrift darf größer sein.
+- Absätze mit weniger als **4 Wörtern ohne Satzzeichen** (z. B. „Tisch“, „Flasche“ untereinander, auch mit Umschalt+Enter) zählen nicht. Hauptüberschrift, fette Zwischenüberschriften, Listen und Tabellen zählen normal.
+- Höchstens so viele Zeilen, wie Wörter für **6 pro Zeile** vorhanden sind (30 Zeilen = mindestens 180 Wörter).
+- Word-Warnung und Hinweise nennen den Grund („15 Zeilen mit einzelnen Wörtern zählen nicht“). Auswertung und PDF vermerken, wenn zeitweise viele Einzelwort-Zeilen im Text standen.
+- Einstellbar in `sitzungen.js` über `KL.LAENGE` (`minWoerterAbsatz`, `woerterProZeile`).

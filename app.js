@@ -297,8 +297,8 @@
       const istZiel = dok.pfad && (KL.gleicherPfad(dok.pfad, L.ziel) || KL.aehnlicherName(dok.pfad, L.ziel));
       const istNeu = !dok.pfad && !(ziel && ziel.inhalt && KL.zeilenZaehlen(ziel.inhalt) >= L.zeilen);
       if (!istZiel && !istNeu) return null;
-      const z = KL.zeilenZaehlen(dok.html);
-      return z < L.zeilen ? { zeilen: z, soll: L.zeilen } : null;
+      const i = KL.zeilenInfo(dok.html);
+      return i.zeilen < L.zeilen ? { zeilen: i.zeilen, soll: L.zeilen, grund: KL.laengeHinweis(i, L.zeilen) } : null;
     };
     pcApi = KL.pc.mount(app.querySelector(".sz-pc-host"), { fs: P.daten.fs, T, benutzer: P.name, speichereZustand: geaendert, zuKurz });
 
@@ -441,9 +441,10 @@
         if (!ok) return;
       } else if (def.laenge && !UEB) {
         const z = KL.pfadFinden(P.daten.fs, def.laenge.ziel);
-        const n = z && z.inhalt ? KL.zeilenZaehlen(z.inhalt) : 0;
+        const zi = z && z.inhalt ? KL.zeilenInfo(z.inhalt) : null;
+        const n = zi ? zi.zeilen : 0;
         if (n < def.laenge.zeilen) {
-          const ok = await frage(`<p><b>Dein Text ist noch nicht lang genug.</b></p><p>${n ? `Dein gespeicherter Artikel hat ${n} von mindestens ${def.laenge.zeilen} Zeilen.` : esc(KL.woHinweis({ fs: P.daten.fs }, def.laenge.ziel, "datei") || `Dein Artikel ist noch nicht als „${def.datei}“ im Ordner „${def.ordner}“ gespeichert.`)} Möchtest du weiterschreiben?</p>`, "Trotzdem beenden", "Weiterschreiben");
+          const ok = await frage(`<p><b>Dein Text ist noch nicht lang genug.</b></p><p>${n ? `Dein gespeicherter Artikel hat ${n} von mindestens ${def.laenge.zeilen} Zeilen. ${esc(KL.laengeHinweis(zi, def.laenge.zeilen))}` : esc(KL.woHinweis({ fs: P.daten.fs }, def.laenge.ziel, "datei") || `Dein Artikel ist noch nicht als „${def.datei}“ im Ordner „${def.ordner}“ gespeichert.`)} Möchtest du weiterschreiben?</p>`, "Trotzdem beenden", "Weiterschreiben");
           if (!ok) return;
         }
       }

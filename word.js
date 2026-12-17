@@ -107,7 +107,10 @@ KL.word = (() => {
     function titel() { o.pc.titel(`${doc.name} – Word`); }
     let zeilen = 0;
     function status() {
-      const w = KL.util.norm(ed.textContent).split(/\s+/).filter((x) => /[\p{L}\d]/u.test(x)).length;
+      // Textknoten einzeln (sonst kleben Wörter aus verschiedenen Absätzen zusammen)
+      const tw = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT); const teile = []; let tn;
+      while ((tn = tw.nextNode())) teile.push(tn.data);
+      const w = KL.util.norm(teile.join(" ")).split(/\s+/).filter((x) => /[\p{L}\d]/u.test(x)).length;
       statusEl.textContent = `Seite 1 von 1 · ${w} ${w === 1 ? "Wort" : "Wörter"} · ${zeilen} ${zeilen === 1 ? "Zeile" : "Zeilen"}${doc.geaendert ? "" : doc.id ? " · gespeichert" : ""}`;
     }
     function toast(text) {
@@ -372,7 +375,7 @@ KL.word = (() => {
       const kurz = !laengeGeprueft && o.pc.zuKurz ? o.pc.zuKurz({ pfad: knoten() ? KL.fs.pfadVon(o.fs, doc.id) : null, html: ed.innerHTML }) : null;
       if (kurz) {
         T.ereignis("zu-kurz-gewarnt");
-        frage(`<b>Dein Text ist noch nicht lang genug.</b><br>Er hat erst <b>${kurz.zeilen} von mindestens ${kurz.soll} Zeilen</b>. Schreib weiter: Ergänze Einzelheiten zu deinen Meldungen (Wer? Was? Wann? Wo? Warum? Wie?).`, [
+        frage(`<b>Dein Text ist noch nicht lang genug.</b><br>Er hat erst <b>${kurz.zeilen} von mindestens ${kurz.soll} Zeilen</b>.${kurz.grund ? ` ${KL.util.esc(kurz.grund)}` : ""} Schreib weiter in ganzen Sätzen.`, [
           ["Weiterschreiben", null],
           ["Trotzdem schließen", () => vorSchliessen(schliessen, true)],
         ], true);
@@ -720,8 +723,11 @@ KL.word = (() => {
     const ctxBox = wr.querySelector(".wr-ctx");
     let befundListe = [], pTimer = null;
     function pruefen() {
-      const z = KL.zeilenZaehlen ? KL.zeilenZaehlen(ed.innerHTML) : 0;
-      if (z !== zeilen) { zeilen = z; status(); }
+      const zi = KL.zeilenInfo ? KL.zeilenInfo(ed.innerHTML) : null;
+      const z = zi ? zi.zeilen : 0;
+      zeilen = z; status();
+      // Schummelversuch merken: viele Zeilen mit einzelnen Wörtern (für den Bericht)
+      if (zi && zi.einzel >= 5) T.ereignis(`einzelwort:${Math.floor(zi.einzel / 5) * 5}`);
       befundListe = KL.pruefung.markiere(pKey, ed);
       const rs = befundListe.filter((b) => b.typ === "rs").length, gr = befundListe.length - rs;
       pStatus.textContent = !KL.pruefung.istBereit() ? "" : rs + gr ? `📖 ${rs ? `${rs} Rechtschreibung` : ""}${rs && gr ? " · " : ""}${gr ? `${gr} Grammatik` : ""}` : "📖 ✓";
