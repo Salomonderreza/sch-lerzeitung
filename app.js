@@ -260,7 +260,7 @@
         <header class="kl-head">
           <span class="kl-head-title">${KLA ? "📝 Klausur · Teil 1" : `📰 Sitzung ${nr}`}</span>
           <span class="kl-head-who">${esc(def.thema)} · ${esc(P.name)}</span>
-          <span class="kl-timer sz-zeit${KLA ? " sz-countdown" : ""}">${KLA ? fmtRest(klausurRest(R)) : "0 min"}</span>
+          <span class="kl-timer sz-zeit${KLA ? " sz-countdown" : ""}">${KLA ? klausurUhr(R) : "0 min"}</span>
           ${KLA ? "" : navHTML()}
           ${KLA ? "" : `<button type="button" class="kl-btn sz-zw-btn" data-zwischen title="Stand als PDF sichern, ohne die Sitzung zu beenden">💾 Zwischenstand</button>`}
           <button type="button" class="kl-btn primary" data-ende>${KLA ? "Weiter zum KI-Teil ▸" : "Sitzung beenden ▸"}</button>
@@ -358,7 +358,7 @@
       if (!document.hidden && document.hasFocus()) { R.aktiv++; if (R.aktiv % 20 === 0) sichernBald(); }
       if (!KLA) { zeitEl.textContent = `${Math.floor(R.aktiv / 60)} min`; return; }
       const rest = klausurRest(R);
-      zeitEl.textContent = fmtRest(rest);
+      zeitEl.textContent = klausurUhr(R);
       zeitEl.classList.toggle("knapp", rest <= 10 * 60000);
       const w = klausurWarnung(R, rest);
       if (w) pcApi.meldung(w);
@@ -726,10 +726,13 @@
   // =====================================================================
   // KLAUSUR: Start (Lehrkraft-Code), Countdown, KI-Teil, Ergebnis
   // =====================================================================
-  function klausurRest(R) { return KLA.minuten * 60000 - (Date.now() - R.klausurStart); }
+  // ohne Zeitbegrenzung (KLA.minuten = 0): Uhr zählt die Bearbeitungszeit hoch
+  function klausurRest(R) { return KLA.minuten ? KLA.minuten * 60000 - (Date.now() - R.klausurStart) : Infinity; }
   function fmtRest(ms) { const s = Math.max(0, Math.ceil(ms / 1000)); return `⏱ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
+  function klausurUhr(R) { return KLA.minuten ? fmtRest(klausurRest(R)) : `⏱ ${Math.floor((Date.now() - R.klausurStart) / 60000)} min`; }
   // Zeit-Hinweise (je einmal): 20, 10, 5, 1 Minute(n) vor Schluss
   function klausurWarnung(R, rest) {
+    if (!KLA.minuten) return null;
     R.warn = R.warn || [];
     const m = [20, 10, 5, 1].find((x) => rest <= x * 60000 && rest > (x - 1) * 60000 - 1 && !R.warn.includes(x));
     if (!m) return null;
@@ -757,7 +760,7 @@
         <div class="kl-kicker">Klausur · ${esc(P.name)} · ${esc(P.klasse)}</div>
         <h1>📝 ${esc(def.thema)}</h1>
         <ul class="sz-regeln">
-          <li><b>${KLA.minuten} Minuten.</b> Die Zeit läuft ab dem Start – auch wenn der Browser neu lädt. Nach Ablauf wird automatisch abgegeben.</li>
+          <li>${KLA.minuten ? `<b>${KLA.minuten} Minuten.</b> Die Zeit läuft ab dem Start – auch wenn der Browser neu lädt. Nach Ablauf wird automatisch abgegeben.` : `<b>Keine feste Zeitbegrenzung.</b> Plane etwa ${KLA.empfohlen || 90} Minuten ein. Die Uhr oben zeigt, wie lange du schon arbeitest; die Bearbeitungszeit steht im Bericht.`}</li>
           <li><b>Teil 1:</b> Redaktions-PC mit Datei-Explorer und Word. <b>Teil 2:</b> Deinen Artikel mit KI verbessern (plane etwa 15 Minuten ein).</li>
           <li>Ein Häkchen zeigt, was erledigt ist. Hinweise gibt es in der Klausur nicht.</li>
           <li><b>Nur gespeicherte Dateien zählen.</b> Einfügen von außen ist gesperrt – schreiben musst du selbst.</li>
@@ -794,7 +797,7 @@
     app.innerHTML = `
       <div class="kl-shell">
         <header class="kl-head"><span class="kl-head-title">📝 Klausur · Teil 2: KI</span><span class="kl-head-who">${esc(P.name)} · ${esc(P.klasse)}</span>
-          <span class="kl-timer sz-zeit sz-countdown">${fmtRest(klausurRest(R))}</span>
+          <span class="kl-timer sz-zeit sz-countdown">${klausurUhr(R)}</span>
           <button type="button" class="kl-btn" data-zurueck>◂ Zurück zum Redaktions-PC</button>
           <button type="button" class="kl-btn primary" data-abgabe>Klausur abgeben ✔</button></header>
         <main class="kl-main">
@@ -854,7 +857,7 @@
     const zeitEl = app.querySelector(".sz-zeit");
     const tick = setInterval(() => {
       const rest = klausurRest(R);
-      zeitEl.textContent = fmtRest(rest);
+      zeitEl.textContent = klausurUhr(R);
       zeitEl.classList.toggle("knapp", rest <= 10 * 60000);
       const w = klausurWarnung(R, rest);
       if (w) status.textContent = w;

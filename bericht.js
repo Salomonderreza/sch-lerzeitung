@@ -51,7 +51,8 @@ KL.sitzungsbericht = async function ({ P, nr, def, R, sicherung, zwischen }) {
   if (KLS) {
     const abg = R.abgegeben || ende;
     kv("Datum", `${U.fmtDatum(R.klausurStart || R.start)} · Beginn ${U.fmtZeit(R.klausurStart || R.start)} Uhr · Abgabe ${U.fmtZeit(abg)} Uhr${R.zeitAbgelaufen ? " (automatisch nach Ablauf der Zeit)" : ""}`);
-    kv("Bearbeitungszeit", `${Math.round((abg - (R.klausurStart || R.start)) / 60000)} von ${KL.KLAUSUR.minuten} Minuten`);
+    const min = Math.round((abg - (R.klausurStart || R.start)) / 60000);
+    kv("Bearbeitungszeit", KL.KLAUSUR.minuten ? `${min} von ${KL.KLAUSUR.minuten} Minuten` : `${min} Minuten (ohne Zeitbegrenzung)`);
   } else {
     kv("Datum", `${U.fmtDatum(R.start)} (${zwischen ? "Zwischenstand von" : "Sitzung beendet"} ${U.fmtZeit(ende)} Uhr)`);
     kv("Arbeitszeit", `${d.aktivMin} ${d.aktivMin === 1 ? "Minute" : "Minuten"} aktiv in der App`);

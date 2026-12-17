@@ -1,14 +1,15 @@
 /* =====================================================================
    KLAUSUR-MODUS (nur klausur.html)
    Dieselbe Windows- und Word-Umgebung wie die Module, aber:
-   90 Minuten Countdown, Start mit Lehrkraft-Code, Häkchen ohne Hinweise,
+   ohne Zeitbegrenzung (Zeit wird protokolliert), Start mit Lehrkraft-Code, Häkchen ohne Hinweise,
    kein erzwungenes Nachmachen, KI-Teil mit Prompt, Note
    60 % Aufgaben + 25 % Arbeitsweise + 15 % KI-Nutzung.
    Eigener Speicher: Klausur-Profile mischen sich nicht mit den Modulen.
    ===================================================================== */
 window.KL = window.KL || {};
 KL.KLAUSUR = {
-  minuten: 90,
+  minuten: 0, // 0 = keine Zeitbegrenzung (Bearbeitungszeit wird nur protokolliert); z. B. 90 = Countdown mit automatischer Abgabe
+  empfohlen: 90, // Richtwert für die SuS
   anteilAufgaben: 60,
   anteilAW: 25,
   anteilKI: 15,
