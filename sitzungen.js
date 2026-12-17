@@ -824,10 +824,11 @@ window.KL = window.KL || {};
   const VERSTECKK = "Dokumente/Schule/Medienkunde/Projektwoche";
   const APPCHECK_MARKE = "App-Check: So stellst du eine App vor";
   const IDEEN_MARKE = "Ideensammlung Lieblingsapps";
-  const AUFTRAGK = `<p><b><span style="font-size: 14pt;">Klausur: Meine Lieblingsapps</span></b></p><p>Liebe Redaktion,</p><p>für die nächste Ausgabe stellt ihr eure <b>Lieblingsapps</b> vor. Beginnt mit einer Einleitung: Wie nutzt ihr euer Handy? Danach kommt eure <b>Rangliste der fünf Lieblingsapps</b> – bei jeder App steht ihr Name und, wofür man sie nutzt.</p><p>Die <b>drei wichtigsten Apps</b> stellt ihr danach in eigenen Abschnitten genauer vor: Was kann die App? Was kostet sie? Gibt es Werbung? Was gefällt euch, was nicht? Zum Schluss sammelt ihr, <b>worauf ihr bei einer App achtet</b>.</p><p>Ordner: <b>Lieblingsapps</b> mit Unterordner <b>Recherche</b>. Im Ordner Dokumente liegt irgendwo der <b>App-Check</b> aus der Projektwoche – er hilft euch beim Schreiben. Die <b>notizen_apps.docx</b> hier im Posteingang gehört in euren Recherche-Ordner, die alte Datei <b>gewinnspiel_alt.docx</b> wird gelöscht. Am Ende liegt eine Sicherungskopie im Archiv der Redaktion.</p><p>Viel Erfolg!<br>eure Chefredaktion</p>`;
+  const AUFTRAGK = `<p><b><span style="font-size: 14pt;">Klausur: Meine Lieblingsapps</span></b></p><p>Liebe Redaktion,</p><p>für die nächste Ausgabe stellt ihr eure <b>Lieblingsapps</b> vor. Beginnt mit einer Einleitung: Wie nutzt ihr euer Handy? Danach kommt eure <b>Rangliste der fünf Lieblingsapps</b> – bei jeder App steht ihr Name und, wofür man sie nutzt.</p><p>Die <b>drei wichtigsten Apps</b> stellt ihr danach in eigenen Abschnitten genauer vor: Was kann die App? Was kostet sie? Gibt es Werbung? Was gefällt euch, was nicht? Zum Schluss sammelt ihr, <b>worauf ihr bei einer App achtet</b>.</p><p>Ordner: <b>Lieblingsapps</b> mit Unterordner <b>Recherche</b>. Im Ordner Dokumente liegt irgendwo der <b>App-Check</b> aus der Projektwoche – er hilft euch beim Schreiben. Von der <b>notizen_apps.docx</b> hier im Posteingang legt ihr eine Kopie mit dem Namen <b>App_Ideen.docx</b> in euren Recherche-Ordner – das Original bleibt im Posteingang. Die alte Datei <b>gewinnspiel_alt.docx</b> wird gelöscht. Am Ende liegt eine Sicherungskopie im Archiv der Redaktion.</p><p>Viel Erfolg!<br>eure Chefredaktion</p>`;
   const APPCHECK_HTML = `<p><b><span style="font-size: 14pt;">${APPCHECK_MARKE}</span></b></p><p>Name und Hersteller · Wofür nutzt man die App? · Was kostet sie (kostenlos, Abo, In-App-Käufe)? · Gibt es Werbung? · Ab welchem Alter ist sie freigegeben? · Welche Daten will sie haben? · Was ist gut, was nervt?</p>`;
   const IDEEN_HTML = `<p><b>${IDEEN_MARKE}</b></p><p>Welche Apps benutze ich jeden Tag? Welche würde ich sofort wieder installieren? Welche habe ich gelöscht – und warum?</p>`;
-  const kopfUnter = (b) => S3.istKopfZeile(b) && b.fett && b.unterstrichen;
+  const kopfKandidat = (b) => !b.tabelle && b.woerter >= 1 && b.woerter <= 12 && b.saetze <= 1 && !/[.,;]$/.test(b.text);
+  const kopfUnter = (b) => kopfKandidat(b) && b.fett && b.unterstrichen;
   const SK = {
     kopf: S1.kopf,
     listenpunkte: (a) => a.bloecke.filter((b) => b.liste === "ol"),
@@ -835,13 +836,15 @@ window.KL = window.KL || {};
     liste: (a) => SK.listenpunkte(a).length >= 5,
     listeFormat: (a) => SK.listenpunkte(a).filter((b) => b.kursivTeil && b.fettTeil).length >= 5,
     // Abschnitte: Zwischenüberschrift fett + unterstrichen, darunter Text
-    abschnitte: (a) => {
-      let n = 0, offen = false;
+    // Abschnitte: Zwischenüberschrift fett + unterstrichen, darunter Inhalt (Text oder Liste, zusammen ≥ 8 Wörter)
+    abschnitte: (a) => SK.abschnittListe(a).filter((x) => x.woerter >= 8).length >= 3,
+    abschnittListe: (a) => {
+      const out = [];
       a.bloecke.slice(1).forEach((b) => {
-        if (kopfUnter(b)) { offen = true; return; }
-        if (offen && !b.liste && !b.tabelle && b.saetze >= 1 && b.woerter >= 8) { n++; offen = false; }
+        if (kopfUnter(b)) { out.push({ kopf: b.text, woerter: 0 }); return; }
+        if (out.length && !b.tabelle) out[out.length - 1].woerter += b.woerter;
       });
-      return n >= 3;
+      return out;
     },
     aufzaehlung: (a) => a.bloecke.filter((b) => b.liste === "ul").length >= 4,
     laenge: (a) => a.zeilen >= MIN_ZEILENK,
@@ -878,9 +881,10 @@ window.KL = window.KL || {};
         pruef: (P) => appCheckDateien(P.fs).some((n) => imOrdner(P.fs, n, RECHERCHEK)) && !!KL.pfadFinden(P.fs, `${VERSTECKK}/App-Check.docx`) },
       { id: "verschieben", text: "<b>notizen_apps.docx</b> aus dem Posteingang:",
         teile: [
-          ["weg", "in den Ordner <b>Recherche</b> verschoben (nicht kopiert)", (P) => { const d = ideenDateien(P.fs); return d.length === 1 && imOrdner(P.fs, d[0], RECHERCHEK); }],
-          ["name", "dort umbenannt in <b>App_Ideen.docx</b>", (P) => { const n = KL.pfadFinden(P.fs, `${RECHERCHEK}/App_Ideen.docx`); return !!n && !!n.inhalt && n.inhalt.includes(IDEEN_MARKE); }],
-        ] },
+          ["kopie", "als <b>Kopie</b> im Ordner <b>Recherche</b> – das Original bleibt im Posteingang", (P) => ideenDateien(P.fs).some((n) => imOrdner(P.fs, n, RECHERCHEK)) && !!KL.pfadFinden(P.fs, `${POST}/notizen_apps.docx`)],
+          ["name", "die Kopie heißt <b>App_Ideen.docx</b>", (P) => { const n = KL.pfadFinden(P.fs, `${RECHERCHEK}/App_Ideen.docx`); return !!n && !!n.inhalt && n.inhalt.includes(IDEEN_MARKE); }],
+        ],
+        hinweis: (P) => !KL.pfadFinden(P.fs, `${POST}/notizen_apps.docx`) && ideenDateien(P.fs).length ? "notizen_apps.docx fehlt im Posteingang – die Datei wurde verschoben statt kopiert." : null },
       { id: "loeschen", text: "<b>gewinnspiel_alt.docx</b> ist gelöscht (Papierkorb).",
         pruef: (P) => !KL.pfadFinden(P.fs, `${POST}/gewinnspiel_alt.docx`) && imPapierkorb(P.fs, "gewinnspiel_alt.docx") },
       { teil: "B · Dein Artikel" },
@@ -891,9 +895,23 @@ window.KL = window.KL || {};
       { id: "liste", text: "Deine fünf Lieblingsapps als <b>nummerierte Liste</b> (ein Listenpunkt je App).",
         pruef: (P) => texte(P, ZIELK).some(SK.liste) },
       { id: "listeformat", text: "In jedem Listenpunkt ist der <b>Name der App fett</b> und die <i>Art der App kursiv</i> (z. B. Messenger, Spiel).",
-        pruef: (P) => texte(P, ZIELK).some(SK.listeFormat) },
+        pruef: (P) => texte(P, ZIELK).some(SK.listeFormat),
+        hinweis: (P) => {
+          const a = texte(P, ZIELK).sort((x, y) => SK.listenpunkte(y).length - SK.listenpunkte(x).length)[0];
+          if (!a) return null;
+          const lp = SK.listenpunkte(a);
+          const fehlt = lp.filter((b) => !(b.fettTeil && b.kursivTeil)).map((b) => `„${b.text.slice(0, 30)}“ (${[!b.fettTeil && "nichts fett", !b.kursivTeil && "nichts kursiv"].filter(Boolean).join(", ")})`);
+          return lp.length < 5 ? `Nur ${lp.length} nummerierte Listenpunkte gefunden.` : fehlt.length ? `Listenpunkte ohne Formatierung: ${fehlt.join(" · ")}` : null;
+        } },
       { id: "abschnitte", text: "Drei Abschnitte zu deinen drei wichtigsten Apps, jeweils mit Zwischenüberschrift (<b>fett</b> und <u>unterstrichen</u>) und Text darunter.",
-        pruef: (P) => texte(P, ZIELK).some(SK.abschnitte) },
+        pruef: (P) => texte(P, ZIELK).some(SK.abschnitte),
+        hinweis: (P) => {
+          const a = texte(P, ZIELK)[0];
+          if (!a) return null;
+          const ab = SK.abschnittListe(a);
+          const fast = a.bloecke.slice(1).filter((b) => kopfKandidat(b) && (b.fett || b.unterstrichen) && !(b.fett && b.unterstrichen)).map((b) => `„${b.text.slice(0, 30)}“ (${b.fett ? "nicht unterstrichen" : "nicht fett"})`);
+          return `Erkannt: ${ab.filter((x) => x.woerter >= 8).length} von 3 Abschnitten${ab.length ? ` (${ab.map((x) => `„${x.kopf.slice(0, 25)}“ ${x.woerter} Wörter`).join(", ")})` : ""}.${fast.length ? ` Unvollständig formatiert: ${fast.join(" · ")}.` : ""}`;
+        } },
       { id: "aufzaehlung", text: "Eine <b>Aufzählung mit Aufzählungszeichen</b> (mindestens 4 Punkte): Worauf achtest du bei einer App?",
         pruef: (P) => texte(P, ZIELK).some(SK.aufzaehlung) },
       { id: "laenge", text: `Der Artikel ist <b>mindestens ${MIN_ZEILENK} Zeilen</b> lang.`,
