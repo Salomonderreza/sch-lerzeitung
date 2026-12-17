@@ -13,7 +13,7 @@ KL.sitzungsbericht = async function ({ P, nr, def, R, sicherung, zwischen }) {
   const doc = new KL.PDF.Doc();
   const L = 50, Rr = KL.PDF.PAGE_W - 50, W = Rr - L;
   const UNTEN = KL.PDF.PAGE_H - 60;
-  const PETROL = [0.12, 0.37, 0.4], GRAU = [0.38, 0.42, 0.45], GRUEN = [0.16, 0.46, 0.24], ROT = [0.7, 0.15, 0.12], SCHWARZ = [0.1, 0.12, 0.14];
+  const PETROL = [0.12, 0.37, 0.4], GRAU = [0.38, 0.42, 0.45], GRUEN = [0.16, 0.46, 0.24], ROT = [0.7, 0.15, 0.12], SCHWARZ = [0.1, 0.12, 0.14], BLAU = [0.04, 0.31, 0.61];
   let y = 56;
   const platz = (h) => { if (y + h > UNTEN) { doc.addPage(); y = 56; } };
   const zeile = (text, o = {}) => {
@@ -173,6 +173,36 @@ KL.sitzungsbericht = async function ({ P, nr, def, R, sicherung, zwischen }) {
     fluss(v.a, ROT, "durch");
     zeile("KI-Fassung (grün unterstrichen = von der KI neu geschrieben):", { font: "B", size: 9, color: PETROL });
     fluss(v.b, GRUEN, "unter");
+  }
+  // Klausur Teil 3: Original → Endfassung
+  if (KLS) {
+    y += 4;
+    zeile("Endfassung (Teil 3)", { font: "B", size: 11, color: PETROL });
+    const e = d.end;
+    if (!e || !e.ok) zeile("Keine Endfassung gespeichert.", { color: ROT });
+    else {
+      zeile(`${e.woerter} Wörter, ${e.zeilen} Zeilen · ${e.uebernommen} Wörter aus der KI übernommen · ${e.eigene} eigene neue Wörter · ${e.anteilZuKI} % Unterschied zur KI-Fassung · ${e.fehlerfrei ? "fehlerfrei" : `${e.fehler ?? "?"} rote/blaue Stellen`} · Aufbau ${e.aufbau ? "vollständig" : "unvollständig"} · Original ${e.originalUnveraendert ? "unverändert" : "nachträglich verändert"}`, { size: 9.5 });
+      y += 2;
+      // Wortfluss: [Wort, Farbe oder null, "durch"|"unter"]
+      const wortFluss = (items) => {
+        const size = 9, zeilenH = 12.5;
+        let x = L + 10;
+        platz(zeilenH);
+        items.forEach(([w, farbe, art]) => {
+          const bw = doc.width(w, "R", size), sp = doc.width(" ", "R", size);
+          if (x + bw > Rr - 4) { y += zeilenH; x = L + 10; platz(zeilenH); }
+          doc.text(x, y + size, w, { size, color: farbe || GRAU });
+          if (farbe && art === "durch") doc.line(x, y + size * 0.65, x + bw, y + size * 0.65, { width: 0.7, color: farbe });
+          if (farbe && art === "unter") doc.line(x, y + size + 1.6, x + bw, y + size + 1.6, { width: 0.7, color: farbe });
+          x += bw + sp;
+        });
+        y += zeilenH + 4;
+      };
+      zeile("Original (rot durchgestrichen = in der Endfassung entfernt oder ersetzt):", { font: "B", size: 9, color: PETROL });
+      wortFluss(e.vOE.a.map(([w, t]) => [w, t ? ROT : null, "durch"]));
+      zeile("Endfassung (grün = aus der KI übernommen, blau = eigene neue Formulierung):", { font: "B", size: 9, color: PETROL });
+      wortFluss(e.klasse.map(([w, k]) => [w, k === "ki" ? GRUEN : k === "eigen" ? BLAU : null, "unter"]));
+    }
   }
 
   // ---------- Arbeitsweise ----------

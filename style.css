@@ -737,3 +737,5 @@ a.kl-btn { text-decoration: none; display: inline-flex; align-items: center; }
 .sz-kstart { grid-template-columns: 1fr auto; }
 .sz-kfehler { color: #c42b1c; min-height: 1.2em; }
 .sz-ki textarea[data-ki-prompt] { min-height: 70px; }
+.sz-eigen { background: #dbe9fb; color: #0b4f9c; border-radius: 3px; padding: 0 2px; }
+.sz-kipanel { max-height: 260px; overflow: auto; background: #fff; border: 1px solid #d5dde0; border-radius: 6px; padding: 8px 10px; font-size: 12.5px; line-height: 1.5; user-select: none; -webkit-user-select: none; margin-bottom: 10px; white-space: pre-wrap; }

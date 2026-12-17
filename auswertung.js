@@ -98,11 +98,52 @@ window.KL = window.KL || {};
   // KI-Fassung (35): vorhanden und nur überarbeitet, nicht neu geschrieben
   // Reflexion (30): mind. 2 Sätze, nennt konkrete Änderungen, nimmt Stellung
   const wortNorm = (w) => w.toLowerCase().replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, "");
-  KL.kiBewertung = function (ki, vergleich) {
+  // ---------- Endfassung (Klausur, Teil 3) ----------
+  // Original = Stand, den die KI bekommen hat (ki.original); KI-Fassung = ki.text;
+  // Endfassung = gespeicherte Datei def.endfassung. Übernommen = neu eingefügte Wörter
+  // der Endfassung, die die KI neu vorgeschlagen hatte; eigene = übrige neue Wörter.
+  const vNorm = (w) => w.toLowerCase().replace(/[„“"'.,;:!?()«»–-]/g, "");
+  const artText = (html) => KL.textAnalyse(html).bloecke.map(KL.blockText).join("\n");
+  KL.endfassung = function (ki, fsState, def) {
+    if (!ki || !ki.original || !def || !def.endfassung) return null;
+    const orig = artText(ki.original);
+    const oNode = KL.pfadFinden(fsState, def.laenge.ziel);
+    const originalUnveraendert = !!oNode && !!oNode.inhalt && KL.vergleich(orig, artText(oNode.inhalt)).anteil === 0 && artText(oNode.inhalt).trim() === orig.trim();
+    const eNode = KL.pfadFinden(fsState, def.endfassung);
+    if (!eNode || !eNode.inhalt || !(ki.text || "").trim()) return { ok: false, originalUnveraendert };
+    const endA = KL.textAnalyse(eNode.inhalt);
+    const end = endA.bloecke.map(KL.blockText).join("\n");
+    const origWoerter = new Set(woerter(orig).map(vNorm));
+    const vOK = KL.vergleich(orig, ki.text);
+    const kiNeu = new Set(vOK.b.filter(([, t]) => t).map(([w]) => vNorm(w)).filter((w) => w && !origWoerter.has(w)));
+    const vOE = KL.vergleich(orig, end);
+    const klasse = vOE.b.map(([w, t]) => [w, t ? (kiNeu.has(vNorm(w)) ? "ki" : "eigen") : ""]);
+    const uebernommen = klasse.filter(([, k]) => k === "ki").length;
+    const eigene = klasse.filter(([, k]) => k === "eigen").length;
+    const f = KL.pruefung && KL.pruefung.istBereit() ? KL.pruefung.fehler(eNode.inhalt) : null;
+    const anteilZuKI = KL.vergleich(ki.text, end).anteil;
+    // eigenständig: eigene neue Formulierungen oder deutlich anders als die KI-Fassung
+    const eigenstaendig = eigene >= 3 || anteilZuKI >= 10;
+    return {
+      eigenstaendig,
+      ok: true, originalUnveraendert, uebernommen, eigene, kiVorschlaege: kiNeu.size,
+      anteilZuKI, anteilZuOriginal: vOE.anteil,
+      aufbau: !!(def.aufbau && def.aufbau(endA)), fehlerfrei: !!f && f.rs.length === 0 && f.gr.length === 0,
+      fehler: f ? f.rs.length + f.gr.length : null, vOE, klasse, woerter: endA.woerter, zeilen: endA.zeilen,
+    };
+  };
+  KL.endVergleichHTML = function (e) {
+    const a = e.vOE.a.map(([w, t]) => (t ? `<span class="sz-del">${esc(w)}</span>` : esc(w))).join(" ");
+    const b = e.klasse.map(([w, k]) => (k ? `<span class="${k === "ki" ? "sz-ins" : "sz-eigen"}">${esc(w)}</span>` : esc(w))).join(" ");
+    return `<div class="sz-vgl"><div><h4>Dein Original (${e.vOE.woerterA} Wörter)</h4><p>${a}</p></div><div><h4>Deine Endfassung (${e.vOE.woerterB} Wörter)</h4><p>${b}</p></div></div>
+      <p class="kl-small"><span class="sz-del">gestrichen</span> = entfernt · <span class="sz-ins">grün</span> = aus der KI übernommen · <span class="sz-eigen">blau</span> = eigene neue Formulierung</p>`;
+  };
+
+  KL.kiBewertung = function (ki, vergleich, end) {
     const teile = [];
     const prompt = String((ki && ki.prompt) || "").trim();
     const pw = prompt.split(/\s+/).filter(Boolean).length;
-    if (!pw) teile.push({ name: "Prompt", gewicht: 35, punkte: 0, gut: false, text: "Kein Prompt geschrieben." });
+    if (!pw) teile.push({ name: "Prompt", gewicht: 25, punkte: 0, gut: false, text: "Kein Prompt geschrieben." });
     else {
       const ziel = /besser|korrigier|überarbeit|prüf|optimier|fehler|überleg/i.test(prompt);
       const grenze = /behalt|beibehalt|erfind|nicht\s+(neu|um|komplett|ganz|zu\s+(viel|stark))|nichts\s+(dazu|hinzu|weg|neu)|keine\s+(neuen|eigenen|inhalte)|nur\s+(die\s+)?(rechtschreib|fehler|grammatik|kleine|sprache)|gleich\s+lassen|nicht\s+ver?änder/i.test(prompt);
@@ -110,27 +151,43 @@ window.KL = window.KL || {};
       let p = (ziel ? 40 : 0) + (grenze ? 40 : 0) + (konkret ? 20 : 0);
       if (pw < 6) p = Math.min(p, 30);
       const fehlt = [!ziel && "was die KI tun soll (z. B. verbessern, korrigieren)", !grenze && "eine Grenze (z. B. „Behalte meinen Inhalt“, „Erfinde nichts dazu“)", !konkret && "konkrete Angaben (z. B. Rechtschreibung, Ausdruck, Zielgruppe)"].filter(Boolean);
-      teile.push({ name: "Prompt", gewicht: 35, punkte: p, gut: !fehlt.length && pw >= 6,
+      teile.push({ name: "Prompt", gewicht: 25, punkte: p, gut: !fehlt.length && pw >= 6,
         text: fehlt.length ? `Im Prompt fehlt: ${fehlt.join(" · ")}.${pw < 6 ? " Der Prompt ist sehr kurz." : ""}` : "Klarer Auftrag mit Ziel, Grenze und konkreten Angaben." });
     }
     const text = String((ki && ki.text) || "").trim();
-    if (text.split(/\s+/).filter(Boolean).length < 20 || !vergleich) teile.push({ name: "KI-Fassung", gewicht: 35, punkte: 0, gut: false, text: text ? "Die KI-Fassung ist zu kurz oder dein Artikel fehlt zum Vergleich." : "Keine KI-Fassung eingefügt." });
+    if (text.split(/\s+/).filter(Boolean).length < 20 || !vergleich) teile.push({ name: "KI-Fassung", gewicht: 15, punkte: 0, gut: false, text: text ? "Die KI-Fassung ist zu kurz oder dein Artikel fehlt zum Vergleich." : "Keine KI-Fassung eingefügt." });
     else {
       const a = vergleich.anteil;
       const p = a === 0 ? 30 : a <= 40 ? 100 : a <= 60 ? 50 : 0;
-      teile.push({ name: "KI-Fassung", gewicht: 35, punkte: p, gut: p === 100,
+      teile.push({ name: "KI-Fassung", gewicht: 15, punkte: p, gut: p === 100,
         text: a === 0 ? "Die KI-Fassung ist identisch mit deinem Text – wurde die Antwort der KI eingefügt?" : a <= 40 ? `Die KI hat ${a} % verändert: Sie hat geholfen, der Text ist deiner geblieben.` : a <= 60 ? `Die KI hat ${a} % verändert – das ist schon viel. Begrenze die KI im Prompt stärker.` : `Die KI hat ${a} % verändert: Sie hat deinen Text weitgehend neu geschrieben.` });
     }
+    // Überarbeitung (35): Endfassung gespeichert, Original unverändert (10), fehlerfrei (20),
+    // Aufbau erhalten (20), KI-Ideen übernommen (25), eigenständig geblieben (25)
+    if (!end || !end.ok) teile.push({ name: "Überarbeitung", gewicht: 35, punkte: 0, gut: false, text: "Keine Endfassung gespeichert." });
+    else {
+      const pu = end.uebernommen >= 3 ? 25 : end.uebernommen ? 12 : 0;
+      const pe = end.eigenstaendig ? 25 : end.eigene >= 1 || end.anteilZuKI >= 5 ? 12 : 0;
+      const p = (end.originalUnveraendert ? 10 : 0) + (end.fehlerfrei ? 20 : 0) + (end.aufbau ? 20 : 0) + pu + pe;
+      const notiz = [
+        end.uebernommen ? `${end.uebernommen} Wörter aus der KI übernommen, ${end.eigene} eigene neue Wörter.` : "Keine Vorschläge der KI übernommen.",
+        !end.eigenstaendig && "Kaum eigene Änderungen – die Endfassung ist fast eine Abschrift der KI-Fassung.",
+        !end.fehlerfrei && `Noch ${end.fehler ?? "einige"} rote/blaue Stellen in der Endfassung.`,
+        !end.aufbau && "Der Aufbau (Überschrift, Liste, Abschnitte, Aufzählung) ist in der Endfassung nicht mehr vollständig.",
+        !end.originalUnveraendert && "Das Original wurde nach dem KI-Schritt verändert.",
+      ].filter(Boolean).join(" ");
+      teile.push({ name: "Überarbeitung", gewicht: 35, punkte: p, gut: p === 100, text: notiz });
+    }
     const refl = String((ki && ki.reflexion) || "").trim();
-    if (!refl) teile.push({ name: "Reflexion", gewicht: 30, punkte: 0, gut: false, text: "Keine Reflexion geschrieben." });
+    if (!refl) teile.push({ name: "Reflexion", gewicht: 25, punkte: 0, gut: false, text: "Keine Reflexion geschrieben." });
     else {
       const saetze = refl.split(/[.!?]+\s*/).filter((x) => x.trim().split(/\s+/).length >= 3).length;
       const geaendert = new Set();
       if (vergleich) [...vergleich.a, ...vergleich.b].forEach(([w, t]) => { const n = wortNorm(w); if (t && n.length >= 3) geaendert.add(n); });
       const genannt = new Set(refl.split(/\s+/).map(wortNorm).filter((w) => geaendert.has(w)));
-      const haltung = /stimm|einverstanden|übernehm|besser|schlechter|gefällt|finde|richtig|falsch|lieber|behalte|ablehn|gut so|nicht gut|okay|passt/i.test(refl);
+      const haltung = /übernommen|weggelassen|nicht übernommen|stimm|einverstanden|übernehm|besser|schlechter|gefällt|finde|richtig|falsch|lieber|behalte|ablehn|gut so|nicht gut|okay|passt/i.test(refl);
       const p = (saetze >= 2 ? 40 : saetze ? 20 : 0) + (genannt.size >= 2 ? 40 : genannt.size ? 20 : 0) + (haltung ? 20 : 0);
-      teile.push({ name: "Reflexion", gewicht: 30, punkte: p, gut: p === 100,
+      teile.push({ name: "Reflexion", gewicht: 25, punkte: p, gut: p === 100,
         text: [saetze < 2 && "Schreibe mindestens zwei ganze Sätze.", genannt.size < 2 && "Nenne konkrete Wörter oder Stellen, die die KI geändert hat.", !haltung && "Sage, ob du den Änderungen zustimmst."].filter(Boolean).join(" ") || `Konkret: Du nennst ${genannt.size} geänderte Stellen und nimmst Stellung.` });
     }
     const punkte = Math.round(teile.reduce((x, t) => x + t.punkte * t.gewicht, 0) / 100);
@@ -163,16 +220,18 @@ window.KL = window.KL || {};
     // Note: 70 % Aufgaben + 30 % Arbeitsweise (+ Bonus)
     const arbeitsweise = KL.arbeitsweise(aw);
     const anteilAW = (def.nr >= (C.ARBEITSWEISE_AB || 1) ? (C.ARBEITSWEISE_ANTEIL ?? 30) : 0) / 100;
-    const ki = R.ki && (R.ki.text || R.ki.prompt || R.ki.reflexion) ? { ...R.ki, vergleich: artikel && R.ki.text ? KL.vergleich(artikel.bloecke.map(KL.blockText).join("\n"), R.ki.text) : null } : null;
+    const kiOrig = R.ki && R.ki.original ? KL.textAnalyse(R.ki.original) : artikel; // Stand, den die KI bekommen hat
+    const ki = R.ki && (R.ki.text || R.ki.prompt || R.ki.reflexion) ? { ...R.ki, vergleich: kiOrig && R.ki.text ? KL.vergleich(kiOrig.bloecke.map(KL.blockText).join("\n"), R.ki.text) : null } : null;
+    const end = def.klausur && def.endfassung ? KL.endfassung(R.ki, fsState, def) : null;
     // Klausur: 60 % Aufgaben + 25 % Arbeitsweise + 15 % KI-Nutzung
     const K = def.klausur ? KL.KLAUSUR : null;
-    const kiBew = K ? KL.kiBewertung(R.ki, ki && ki.vergleich) : null;
+    const kiBew = K ? KL.kiBewertung(R.ki, ki && ki.vergleich, end) : null;
     const roh = K ? (basis * K.anteilAufgaben + arbeitsweise.punkte * K.anteilAW + kiBew.punkte * K.anteilKI) / 100 : basis * (1 - anteilAW) + arbeitsweise.punkte * anteilAW;
     const prozent = Math.min(100, Math.round(roh + (bonus && bonus.ok ? (C.BONUS_PROZENT || 0) : 0)));
     const stufe = (C.NOTEN || []).find(([ab]) => prozent >= ab) || [0, "–", ""];
     const note = { prozent, basis, aw: arbeitsweise.punkte, anteilAW: K ? K.anteilAW : Math.round(anteilAW * 100), anteilAufgaben: K ? K.anteilAufgaben : 100 - Math.round(anteilAW * 100), ki: kiBew ? kiBew.punkte : null, anteilKI: K ? K.anteilKI : 0, bonus: !!(bonus && bonus.ok), note: stufe[1], wort: stufe[2] };
     return {
-      note, arbeitsweise, ki, kiBew,
+      note, arbeitsweise, ki, kiBew, end,
       fertig, gesamt, aufgaben, bonus, artikel, fehler, html: ziel ? ziel.inhalt : null,
       quote: alleMark ? Math.round((eff / alleMark) * 100) : null,
       markiert: mk,
@@ -242,7 +301,8 @@ window.KL = window.KL || {};
           <ul class="sz-feedback">${d.kiBew.teile.map((t) => `<li class="${t.gut ? "ok" : "nok"}"><b>${esc(t.name)}: ${t.punkte} Punkte</b> – ${esc(t.text)}</li>`).join("")}</ul>
           <p><b>Dein Prompt:</b> ${esc((d.ki && d.ki.prompt) || "–")}</p>
           ${d.ki && d.ki.vergleich ? KL.vergleichHTML(d.ki.vergleich) : ""}
-          <p><b>Deine Reflexion:</b> ${esc((d.ki && d.ki.reflexion) || "–")}</p></section>` : ""}
+          <p><b>Deine Reflexion:</b> ${esc((d.ki && d.ki.reflexion) || "–")}</p>
+          ${d.end && d.end.ok ? `<h4>Original → Endfassung</h4>${KL.endVergleichHTML(d.end)}` : ""}</section>` : ""}
         <section><h3>Schreibprotokoll</h3>
           <div class="sz-werte">
             <div><b>${d.sp.getippt}</b><span>Zeichen getippt</span></div>

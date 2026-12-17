@@ -251,6 +251,8 @@
       if (klausurRest(R) <= 0) { R.endeOffen = 0; return klausurAbgeben(nr, true); }
       R.kiPhase = false;
     }
+    const UEB = !!(KLA && R.ueberPhase); // Klausur Teil 3: Endfassung überarbeiten
+    const AUFG = UEB ? def.ueberAufgaben : def.aufgaben;
     R.beendet = null;
     KL.pruefung.setze(P.daten);
     sichern();
@@ -258,18 +260,19 @@
     app.innerHTML = `
       <div class="kl-shell sz-shell">
         <header class="kl-head">
-          <span class="kl-head-title">${KLA ? "📝 Klausur · Teil 1" : `📰 Sitzung ${nr}`}</span>
+          <span class="kl-head-title">${UEB ? "📝 Klausur · Teil 3: Endfassung" : KLA ? "📝 Klausur · Teil 1" : `📰 Sitzung ${nr}`}</span>
           <span class="kl-head-who">${esc(def.thema)} · ${esc(P.name)}</span>
           <span class="kl-timer sz-zeit${KLA ? " sz-countdown" : ""}">${KLA ? klausurUhr(R) : "0 min"}</span>
           ${KLA ? "" : navHTML()}
           ${KLA ? "" : `<button type="button" class="kl-btn sz-zw-btn" data-zwischen title="Stand als PDF sichern, ohne die Sitzung zu beenden">💾 Zwischenstand</button>`}
-          <button type="button" class="kl-btn primary" data-ende>${KLA ? "Weiter zum KI-Teil ▸" : "Sitzung beenden ▸"}</button>
+          <button type="button" class="kl-btn primary" data-ende>${UEB ? "◂ Zurück zum KI-Teil" : KLA ? "Weiter zum KI-Teil ▸" : "Sitzung beenden ▸"}</button>
         </header>
         <div class="kl-savewarn" hidden>⚠ Dieser Browser kann nicht speichern (privates Fenster?). Sichere deinen Stand rechtzeitig über „Sitzung beenden“.</div>
         <div class="kl-body">
           <aside class="kl-side sz-side">
-            <div class="sz-auftrag"><div class="kl-part-title">${KLA ? "Klausur" : "Redaktionsauftrag"}</div><p>${esc(def.einleitung)}</p>
-              <p class="sz-ziel">📁 <b>${esc(def.ordner)}</b> · 📄 <b>${esc(def.datei)}</b></p></div>
+            <div class="sz-auftrag"><div class="kl-part-title">${KLA ? "Klausur" : "Redaktionsauftrag"}</div><p>${esc(UEB ? def.ueberEinleitung : def.einleitung)}</p>
+              <p class="sz-ziel">📁 <b>${esc(def.ordner)}</b> · 📄 <b>${esc(UEB ? def.endDatei : def.datei)}</b></p></div>
+            ${UEB ? kiPanelHTML(R) : ""}
             <div class="kl-part-title">Aufgaben <span class="sz-fort"></span></div>
             <div class="sz-liste-host"></div>
             <div class="kl-part-title">Deine Arbeitsweise</div>
@@ -301,10 +304,10 @@
 
     // ----- Aufgaben prüfen -----
     function pruefe() {
-      const PP = { fs: P.daten.fs, ev: T.ev, docs: pcApi.offeneDokumente(), aw: R.aw, offen: pcApi.anzahlFenster() };
+      const PP = { fs: P.daten.fs, ev: T.ev, docs: pcApi.offeneDokumente(), aw: R.aw, offen: pcApi.anzahlFenster(), ki: R.ki };
       const erg = {};
       if (def.bonus) erg.bonus = safe(def.bonus.pruef, PP);
-      def.aufgaben.filter((a) => a.id).forEach((a) => {
+      AUFG.filter((a) => a.id).forEach((a) => {
         if (a.teile) a.teile.forEach(([id, , f]) => { erg[`${a.id}.${id}`] = safe(f, PP); });
         else erg[a.id] = safe(a.pruef, PP);
       });
@@ -316,11 +319,11 @@
     function bald() { clearTimeout(pruefTimer); pruefTimer = setTimeout(zeige, 250); }
     function zeige() {
       const erg = pruefe();
-      R.aufgaben = erg;
-      const PP = { fs: P.daten.fs, ev: T.ev, docs: pcApi.offeneDokumente(), aw: R.aw, offen: pcApi.anzahlFenster() };
+      if (UEB) R.ueberAufgaben = erg; else R.aufgaben = erg;
+      const PP = { fs: P.daten.fs, ev: T.ev, docs: pcApi.offeneDokumente(), aw: R.aw, offen: pcApi.anzahlFenster(), ki: R.ki };
       const tipp = (a, ok) => { if (ok || KLA) return ""; const h = hinweis(a, PP); return h ? `<div class="sz-hinweis">💡 ${esc(h)}</div>` : ""; };
       let fertig = 0, gesamt = 0, html = "", offen = false;
-      def.aufgaben.forEach((a) => {
+      AUFG.forEach((a) => {
         if (a.teil) { html += `${offen ? "</ol>" : ""}<div class="sz-teil">${esc(a.teil)}</div><ol class="sz-liste" start="${gesamt + 1}">`; offen = true; return; }
         if (!offen) { html += `<ol class="sz-liste">`; offen = true; }
         gesamt++;
@@ -362,7 +365,7 @@
       zeitEl.classList.toggle("knapp", rest <= 10 * 60000);
       const w = klausurWarnung(R, rest);
       if (w) pcApi.meldung(w);
-      if (rest <= 0) { zeige(); R.endeOffen = pcApi.anzahlFenster(); klausurAbgeben(nr, true); }
+      if (rest <= 0) { zeige(); if (!UEB) R.endeOffen = pcApi.anzahlFenster(); klausurAbgeben(nr, true); }
     }, 1000);
     const onBlur = () => { weg = Date.now(); };
     const onFocus = () => {
@@ -436,7 +439,7 @@
       if (offen) {
         const ok = await frage(`<p><b>In Word gibt es noch ungespeicherte Änderungen.</b></p><p>Ungespeicherte Texte zählen nicht für die Auswertung. Trotzdem beenden?</p>`, "Trotzdem beenden", "Zurück zur Sitzung");
         if (!ok) return;
-      } else if (def.laenge) {
+      } else if (def.laenge && !UEB) {
         const z = KL.pfadFinden(P.daten.fs, def.laenge.ziel);
         const n = z && z.inhalt ? KL.zeilenZaehlen(z.inhalt) : 0;
         if (n < def.laenge.zeilen) {
@@ -445,6 +448,7 @@
         }
       }
       zeige();
+      if (UEB) { R.ueberPhase = false; sichern(); wechsel(() => kiTeil(nr)); return; } // Fenster-Aufgabe aus Teil 1 bleibt unberührt
       R.endeOffen = pcApi.anzahlFenster();
       R.beendet = Date.now();
       sichern();
@@ -749,6 +753,14 @@
     sichern();
     wechsel(() => klausurErgebnis(nr));
   }
+  function kiPanelHTML(R) {
+    const ki = R.ki || {};
+    if (!ki.text) return "";
+    const orig = ki.original ? KL.textAnalyse(ki.original).bloecke.map(KL.blockText).join("\n") : "";
+    const v = orig ? KL.vergleich(orig, ki.text) : null;
+    const b = v ? v.b.map(([w, t]) => (t ? `<span class="sz-ins">${esc(w)}</span>` : esc(w))).join(" ") : esc(ki.text);
+    return `<div class="kl-part-title">KI-Fassung</div><div class="sz-kipanel" oncopy="return false" oncut="return false"><div class="kl-small" style="margin-bottom:4px"><span class="sz-ins">grün</span> = Vorschlag der KI</div>${b}</div>`;
+  }
   function klausurStart() {
     const def = KL.SITZUNGEN[0];
     const R = P.daten.sitzungen[def.nr];
@@ -761,7 +773,7 @@
         <h1>📝 ${esc(def.thema)}</h1>
         <ul class="sz-regeln">
           <li>${KLA.minuten ? `<b>${KLA.minuten} Minuten.</b> Die Zeit läuft ab dem Start – auch wenn der Browser neu lädt. Nach Ablauf wird automatisch abgegeben.` : `<b>Keine feste Zeitbegrenzung.</b> Plane etwa ${KLA.empfohlen || 90} Minuten ein. Die Uhr oben zeigt, wie lange du schon arbeitest; die Bearbeitungszeit steht im Bericht.`}</li>
-          <li><b>Teil 1:</b> Redaktions-PC mit Datei-Explorer und Word. <b>Teil 2:</b> Deinen Artikel mit KI verbessern (plane etwa 15 Minuten ein).</li>
+          <li><b>Teil 1:</b> Redaktions-PC mit Datei-Explorer und Word. <b>Teil 2:</b> Vorschläge von der KI holen und daraus deine <b>Endfassung</b> schreiben (plane etwa 25 Minuten ein).</li>
           <li>Ein Häkchen zeigt, was erledigt ist. Hinweise gibt es in der Klausur nicht.</li>
           <li><b>Nur gespeicherte Dateien zählen.</b> Einfügen von außen ist gesperrt – schreiben musst du selbst.</li>
           <li>Bewertung: ${A} % Aufgaben · ${W} % Arbeitsweise · ${K} % KI-Nutzung.</li>
@@ -794,6 +806,10 @@
     const ziel = KL.pfadFinden(P.daten.fs, def.laenge.ziel);
     const artikel = ziel && ziel.inhalt ? KL.textAnalyse(ziel.inhalt) : null;
     const artikelText = artikel ? artikel.bloecke.map(KL.blockText).join("\n\n") : "";
+    // Stand, den die KI bekommt (für Vergleich und Endfassung)
+    const merkeOriginal = (neu) => { if (ziel && ziel.inhalt && (neu || !R.ki.original)) R.ki.original = ziel.inhalt; };
+    const origAnalyse = () => (R.ki.original ? KL.textAnalyse(R.ki.original) : artikel);
+    const endInfo = () => KL.endfassung(R.ki, P.daten.fs, def);
     app.innerHTML = `
       <div class="kl-shell">
         <header class="kl-head"><span class="kl-head-title">📝 Klausur · Teil 2: KI</span><span class="kl-head-who">${esc(P.name)} · ${esc(P.klasse)}</span>
@@ -814,15 +830,18 @@
             <textarea data-ki-text placeholder="Hier die Fassung der KI einfügen …">${esc(R.ki.text || "")}</textarea>
             <div class="kl-task-foot"><button type="button" class="kl-btn" data-vgl>🔍 Vergleichen</button></div>
             <div class="sz-ki-ergebnis"></div>
-            <p><b>3. Reflexion</b> – Was hat die KI geändert? Stimmst du den Änderungen zu? (selbst schreiben)</p>
-            <textarea class="sz-reflexion" data-ki-reflexion placeholder="Die KI hat … Ich finde …">${esc(R.ki.reflexion || "")}</textarea>
+            <p><b>3. Endfassung</b> – Überarbeite deinen Artikel in Word mit den Ideen der KI: übernehmen, anders formulieren oder weglassen. Dein Original bleibt, die Endfassung speicherst du als <b>${esc(def.endDatei)}</b> im Ordner <b>${esc(def.ordner)}</b>.</p>
+            <div class="kl-task-foot"><button type="button" class="kl-btn primary" data-ueber>✏️ Endfassung in Word überarbeiten ▸</button><span class="sz-end-status kl-small"></span></div>
+            <p><b>4. Reflexion</b> – Welche Vorschläge der KI hast du übernommen, welche nicht – und warum? (selbst schreiben)</p>
+            <textarea class="sz-reflexion" data-ki-reflexion placeholder="Übernommen habe ich … Nicht übernommen habe ich …, weil …">${esc(R.ki.reflexion || "")}</textarea>
+            <div class="sz-end-vgl"></div>
             <p class="kl-small sz-ki-status">Deine Eingaben werden automatisch gespeichert.</p>
           </div>
         </main>
       </div>`;
     const status = app.querySelector(".sz-ki-status");
     const felder = { prompt: app.querySelector("[data-ki-prompt]"), text: app.querySelector("[data-ki-text]"), reflexion: app.querySelector("[data-ki-reflexion]") };
-    Object.entries(felder).forEach(([k, el]) => el.addEventListener("input", () => { R.ki[k] = el.value; R.ki.zeit = Date.now(); sichernBald(); }));
+    Object.entries(felder).forEach(([k, el]) => el.addEventListener("input", () => { R.ki[k] = el.value; R.ki.zeit = Date.now(); if (k === "text") merkeOriginal(false); sichernBald(); }));
     // Prompt und Reflexion: selbst schreiben, kein Einfügen
     [felder.prompt, felder.reflexion].forEach((el) => {
       el.addEventListener("paste", (e) => { e.preventDefault(); R.sp.blockiert++; sichernBald(); status.textContent = "🚫 Prompt und Reflexion schreibst du selbst – Einfügen ist hier gesperrt."; });
@@ -831,12 +850,25 @@
     const vergleichZeigen = () => {
       const box = app.querySelector(".sz-ki-ergebnis");
       const t = (R.ki.text || "").trim();
-      if (!artikel || t.split(/\s+/).length < 20) { box.innerHTML = t ? `<p class="kl-small">Füge zuerst die vollständige KI-Fassung ein.</p>` : ""; return; }
-      const v = KL.vergleich(artikel.bloecke.map(KL.blockText).join("\n"), t);
+      const oa = origAnalyse();
+      if (!oa || t.split(/\s+/).length < 20) { box.innerHTML = t ? `<p class="kl-small">Füge zuerst die vollständige KI-Fassung ein.</p>` : ""; return; }
+      const v = KL.vergleich(oa.bloecke.map(KL.blockText).join("\n"), t);
       box.innerHTML = `<div class="sz-ki-anteil">Die KI hat <b>${v.anteil} %</b> deines Textes verändert: ${esc(KL.vergleichStufe(v.anteil))}.</div>${KL.vergleichHTML(v)}<p class="kl-small"><span class="sz-del">gestrichen</span> = von der KI entfernt oder ersetzt · <span class="sz-ins">grün</span> = von der KI neu geschrieben</p>`;
     };
     vergleichZeigen();
     app.querySelector("[data-vgl]").onclick = () => { sichern(); vergleichZeigen(); };
+    // Endfassung: Stand und Vergleich Original → Endfassung
+    const e = endInfo();
+    app.querySelector(".sz-end-status").textContent = e && e.ok ? `✔ Endfassung gespeichert · ${e.woerter} Wörter · ${e.uebernommen} Wörter aus der KI übernommen` : "Noch keine Endfassung gespeichert.";
+    if (e && e.ok) app.querySelector(".sz-end-vgl").innerHTML = `<p><b>5. Vergleich: dein Original → deine Endfassung</b></p>${KL.endVergleichHTML(e)}`;
+    app.querySelector("[data-ueber]").onclick = () => {
+      const st = app.querySelector(".sz-end-status");
+      if ((R.ki.text || "").trim().split(/\s+/).length < 20) { st.textContent = "Füge zuerst die KI-Fassung ein (Schritt 2)."; return; }
+      if (!artikel) { st.textContent = "Dein Artikel wurde nicht gefunden – erst speichern."; return; }
+      merkeOriginal(false);
+      R.ueberPhase = true; R.kiPhase = false; sichern();
+      wechsel(() => sitzung(nr));
+    };
     app.querySelector("[data-kopie]").onclick = async () => {
       const out = app.querySelector(".sz-ki-kopiert");
       const pr = (R.ki.prompt || "").trim();
@@ -851,7 +883,7 @@
         try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
         t.remove();
       }
-      R.ki.kopiert = (R.ki.kopiert || 0) + 1; sichernBald();
+      R.ki.kopiert = (R.ki.kopiert || 0) + 1; merkeOriginal(true); sichernBald();
       out.textContent = ok ? "✔ Prompt und Artikel kopiert – jetzt in der KI einfügen (Strg+V)." : "Kopieren nicht möglich.";
     };
     const zeitEl = app.querySelector(".sz-zeit");
@@ -863,9 +895,10 @@
       if (w) status.textContent = w;
       if (rest <= 0) klausurAbgeben(nr, true);
     }, 1000);
-    app.querySelector("[data-zurueck]").onclick = () => wechsel(() => sitzung(nr));
+    app.querySelector("[data-zurueck]").onclick = () => { R.ueberPhase = false; wechsel(() => sitzung(nr)); };
     app.querySelector("[data-abgabe]").onclick = async () => {
-      const fehlt = [!(R.ki.prompt || "").trim() && "Prompt", !(R.ki.text || "").trim() && "KI-Fassung", !(R.ki.reflexion || "").trim() && "Reflexion"].filter(Boolean);
+      const ee = endInfo();
+      const fehlt = [!(R.ki.prompt || "").trim() && "Prompt", !(R.ki.text || "").trim() && "KI-Fassung", !(ee && ee.ok) && "Endfassung", !(R.ki.reflexion || "").trim() && "Reflexion"].filter(Boolean);
       const ok = await frage(`<p><b>Klausur jetzt abgeben?</b></p>${fehlt.length ? `<p>⚠️ Noch leer: ${fehlt.join(", ")}.</p>` : ""}<p>Danach kannst du nichts mehr ändern.</p>`, "Ja, abgeben", "Zurück");
       if (ok) klausurAbgeben(nr, false);
     };

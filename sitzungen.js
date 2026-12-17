@@ -819,6 +819,7 @@ window.KL = window.KL || {};
   // KLAUSUR „Meine Lieblingsapps“ (klausur.html) – prüft Module 1–3
   // =====================================================================
   const ZIELK = `${BASIS}/Lieblingsapps/Lieblingsapps.docx`;
+  const ENDK = `${BASIS}/Lieblingsapps/Lieblingsapps_Endfassung.docx`;
   const RECHERCHEK = `${BASIS}/Lieblingsapps/Recherche`;
   const MIN_ZEILENK = 30;
   const VERSTECKK = "Dokumente/Schule/Medienkunde/Projektwoche";
@@ -855,8 +856,27 @@ window.KL = window.KL || {};
 
   KL.KLAUSUR_DEF = {
     nr: 1, klausur: true, thema: "Meine Lieblingsapps", textsorte: "Klausur", ordner: "Lieblingsapps", datei: "Lieblingsapps.docx", minuten: 90,
+    endfassung: ENDK, endDatei: "Lieblingsapps_Endfassung.docx",
+    aufbau: (a) => SK.kopf(a) && SK.liste(a) && SK.abschnitte(a) && SK.aufzaehlung(a),
+    // Teil 3: Endfassung mit den Ideen der KI (Prüfung über KL.endfassung, siehe auswertung.js)
+    ueberEinleitung: "Überarbeite deinen Artikel mit den Ideen der KI. Öffne dein Original, speichere es unter neuem Namen als Endfassung und arbeite dann darin. Du entscheidest: übernehmen, anders formulieren oder weglassen. Die KI-Fassung siehst du unten – abtippen statt einfügen.",
+    ueberAufgaben: [
+      { teil: "Teil 3 · Deine Endfassung" },
+      { id: "end_datei", text: "Gespeichert als <b>Lieblingsapps_Endfassung.docx</b> im Ordner <b>Lieblingsapps</b>.",
+        pruef: (P) => pfadOk(P.fs, ENDK, "datei") },
+      { id: "end_original", text: "Dein Original <b>Lieblingsapps.docx</b> bleibt unverändert.",
+        pruef: (P) => { const e = KL.endfassung(P.ki, P.fs, KL.KLAUSUR_DEF); return !!e && e.originalUnveraendert; } },
+      { id: "end_ki", text: "Vorschläge der KI eingearbeitet (mindestens 3 Wörter aus der KI-Fassung).",
+        pruef: (P) => { const e = KL.endfassung(P.ki, P.fs, KL.KLAUSUR_DEF); return !!e && e.ok && e.uebernommen >= 3; } },
+      { id: "end_eigen", text: "Auch <b>eigene Änderungen</b> gemacht (mindestens 3 eigene neue Wörter) – keine Abschrift der KI.",
+        pruef: (P) => { const e = KL.endfassung(P.ki, P.fs, KL.KLAUSUR_DEF); return !!e && e.ok && e.eigenstaendig; } },
+      { id: "end_aufbau", text: "Aufbau wie in Teil 1: Hauptüberschrift, nummerierte Liste, drei Abschnitte, Aufzählung.",
+        pruef: (P) => { const e = KL.endfassung(P.ki, P.fs, KL.KLAUSUR_DEF); return !!e && e.ok && e.aufbau; } },
+      { id: "end_fehler", text: "Keine roten und blauen Stellen in der Endfassung.",
+        pruef: (P) => { const e = KL.endfassung(P.ki, P.fs, KL.KLAUSUR_DEF); return !!e && e.ok && e.fehlerfrei; } },
+    ],
     laenge: { ziel: ZIELK, zeilen: MIN_ZEILENK },
-    einleitung: "Stelle deine Lieblingsapps vor: eine Rangliste deiner fünf Lieblingsapps, die drei wichtigsten genauer und worauf du bei Apps achtest. Den Auftrag der Chefredaktion findest du im Posteingang. Recherchieren ist erlaubt, schreiben musst du selbst. Zum Schluss verbesserst du deinen Text mit KI (KI-Teil).",
+    einleitung: "Stelle deine Lieblingsapps vor: eine Rangliste deiner fünf Lieblingsapps, die drei wichtigsten genauer und worauf du bei Apps achtest. Den Auftrag der Chefredaktion findest du im Posteingang. Recherchieren ist erlaubt, schreiben musst du selbst. Danach holst du dir Vorschläge von einer KI und schreibst daraus deine Endfassung.",
     vorbereiten: (fsState) => {
       knoten(fsState, `${BASIS}/Redaktion`, "Posteingang", { ordner: true });
       knoten(fsState, POST, "Klausurauftrag.docx", { inhalt: AUFTRAGK, groesse: 18, datum: "10.12.2026 08:00" });
